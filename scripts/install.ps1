@@ -142,7 +142,7 @@ $PIN = @{
     "library"          = "7fef7d36067accdddfca6af0e31f5c319d91951c"
     "store"            = "fbba812ce30d39ae1da59d4df31030ad83d78c99"
     "tool-driver"      = "a1c29ff8a4925e5cc5e9bc43e221e9ed81e2384e"
-    "ui"               = "ccb687a5a075f2385263ac446ff006395508bb6f"  # branch `dist`, not `main`
+    "ui"               = "e6c5ea1bfc05f41258a5c8029795d005aee1f6be"  # branch `dist`, not `main`
 }
 $DIST = @{
     "agent"            = "eugene-plexus-agent"
