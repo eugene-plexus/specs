@@ -243,6 +243,37 @@ function Remove-RemovalIntegration([string]$Path) {
     }
 }
 
+function Remove-RemovalModelCopies([string]$Path) {
+    # specs#136: remove only files that have Eugene's `<file>.source.json` record
+    # beside them, plus their records and emptied folders; keep every other file.
+    $kept = 0
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $item -or -not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return 0 }
+    foreach ($child in Get-ChildItem -LiteralPath $Path -Force) {
+        if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $kept++
+            continue
+        }
+        if ($child.PSIsContainer) {
+            $kept += Remove-RemovalModelCopies $child.FullName
+        } elseif ($child.Name.EndsWith('.source.json', [StringComparison]::OrdinalIgnoreCase)) {
+            continue
+        } else {
+            $record = $child.FullName + '.source.json'
+            $recordItem = Get-Item -LiteralPath $record -Force -ErrorAction SilentlyContinue
+            if ($recordItem -and -not $recordItem.PSIsContainer -and -not ($recordItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Remove-Item -LiteralPath $child.FullName -Force
+                Remove-Item -LiteralPath $recordItem.FullName -Force
+            } else {
+                $kept++
+            }
+        }
+    }
+    $remaining = @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue)
+    if ($remaining.Count -eq 0) { [IO.Directory]::Delete($Path) }
+    return $kept
+}
+
 function Remove-RemovalFiles($Plan, [string]$Path, [bool]$Downloads, [bool]$Data) {
     $warnings = New-Object Collections.Generic.List[string]
     foreach ($kind in @('software', 'downloads', 'data')) {
@@ -257,6 +288,22 @@ function Remove-RemovalFiles($Plan, [string]$Path, [bool]$Downloads, [bool]$Data
                 }
                 Remove-RemovalTree $full
             } catch { $warnings.Add($_.Exception.Message) }
+        }
+        if ($kind -eq 'downloads' -and $Plan.PSObject.Properties['modelCopies']) {
+            foreach ($original in @($Plan.modelCopies)) {
+                if (-not $original) { continue }
+                $candidate = if (Test-RemovalWithin $original $Plan.prefix) { $Path + $original.Substring($Plan.prefix.TrimEnd('\').Length) } else { $original }
+                try {
+                    $full = Assert-RemovalPath $candidate $Path -External
+                    foreach ($protected in $Plan.protected) {
+                        $protectedPath = if (Test-RemovalWithin $protected $Plan.prefix) { $Path + $protected.Substring($Plan.prefix.TrimEnd('\').Length) } else { $protected }
+                        if ((Test-RemovalWithin $full $protectedPath) -or (Test-RemovalWithin $protectedPath $full)) { throw "Kept $full`: it overlaps an original model folder." }
+                    }
+                    $kept = Remove-RemovalModelCopies $full
+                    if ($kept -eq 1) { $warnings.Add("1 file in $full is not Eugene's copy and was kept.") }
+                    elseif ($kept -gt 1) { $warnings.Add("$kept files in $full are not Eugene's copies and were kept.") }
+                } catch { $warnings.Add($_.Exception.Message) }
+            }
         }
     }
     return $warnings.ToArray()
@@ -342,7 +389,7 @@ function Invoke-Removal([string]$Path, [bool]$ShowWindow, [bool]$Downloads, [boo
     }
     $receipt = Join-Path $keep 'uninstall\receipt'
     [IO.File]::WriteAllText((Join-Path $receipt 'removed.txt'), 'Startup disabled; see report.txt for any remaining work.')
-    $remainingDownloads = @($plan.downloads | ForEach-Object {
+    $remainingDownloads = @((@($plan.downloads) + @(if ($plan.PSObject.Properties['modelCopies']) { $plan.modelCopies } else { @() })) | ForEach-Object {
         if (Test-RemovalWithin $_ $plan.prefix) { $keep + $_.Substring($plan.prefix.TrimEnd('\').Length) } else { $_ }
     } | Where-Object { Test-Path -LiteralPath $_ })
     $report = "Eugene's removal finished$(if ($warnings.Count) { ' with items to review' }).`r`nRetained files and cleanup utility: $keep`r`nOriginal model folders were kept.`r`n"

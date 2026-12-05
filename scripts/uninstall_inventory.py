@@ -146,15 +146,17 @@ def inventory(prefix: Path) -> dict:
         elif not engine:
             downloads.append(Path.home() / ".eugene-plexus/engines")
     copies = agent.get("modelCopyDir")
+    model_copies: list[Path] = []
     if isinstance(copies, str) and copies:
         if Path(copies).expanduser().is_absolute():
-            downloads.append(absolute(copies))
+            model_copies.append(absolute(copies))
         else:
             warnings.append(
                 f"Relative model-copy location kept: {copies}. Its working directory cannot be confirmed."
             )
     if any(w.startswith("Could not read") for w in warnings):
         downloads = []
+        model_copies = []
         warnings.append(
             "Downloads were kept because the configuration could not be read safely."
         )
@@ -163,6 +165,7 @@ def inventory(prefix: Path) -> dict:
         ("software", software),
         ("data", data),
         ("downloads", downloads),
+        ("modelCopies", model_copies),
     ):
         kept = []
         for path in dict.fromkeys(absolute(p) for p in candidates):
@@ -263,8 +266,14 @@ def main() -> None:
     temporary.write_text(json.dumps(result, indent=2), encoding="utf-8")
     temporary.replace(args.output)
     if not args.keyring_only:
-        for kind in ("software", "data", "downloads", "protected"):
-            (args.output.parent / f"{kind}.txt").write_text(
+        for kind, filename in (
+            ("software", "software.txt"),
+            ("data", "data.txt"),
+            ("downloads", "downloads.txt"),
+            ("modelCopies", "model-copies.txt"),
+            ("protected", "protected.txt"),
+        ):
+            (args.output.parent / filename).write_text(
                 "".join(p + "\n" for p in result[kind]), encoding="utf-8"
             )
         (args.output.parent / "original-prefix.txt").write_text(

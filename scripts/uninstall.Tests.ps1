@@ -74,6 +74,24 @@ Describe 'Offline Windows removal' {
         Test-Path -LiteralPath (Join-Path $Prefix 'models\original.gguf') | Should Be $true
     }
 
+    It 'removes only recorded Eugene copies in modelCopies and keeps other files (specs#136)' {
+        $mixed = Join-Path $Fixture 'mixed copies'
+        Write-Fixture (Join-Path $mixed 'copied.gguf') 'copy'
+        Write-Fixture (Join-Path $mixed 'copied.gguf.source.json') '{"source":"C:\\models\\a.gguf"}'
+        Write-Fixture (Join-Path $mixed 'personal.txt') 'mine'
+        $planWithCopies = [pscustomobject]@{
+            version = 1; prefix = $Prefix; warnings = @()
+            software = @(); data = @(); downloads = @()
+            modelCopies = @($mixed)
+            protected = @((Join-Path $Prefix 'models'))
+        }
+        $warnings = @(Remove-RemovalFiles $planWithCopies $Prefix $true $false)
+        Test-Path -LiteralPath (Join-Path $mixed 'copied.gguf') | Should Be $false
+        Test-Path -LiteralPath (Join-Path $mixed 'copied.gguf.source.json') | Should Be $false
+        Test-Path -LiteralPath (Join-Path $mixed 'personal.txt') | Should Be $true
+        ($warnings -join ' ') | Should Match "1 file in .* is not Eugene's copy and was kept"
+    }
+
     It 'refuses parent folders and paths outside the specified software root' {
         { Assert-RemovalPath $Fixture $Prefix -External } | Should Throw 'unsafe'
         { Assert-RemovalPath $env:USERPROFILE $Prefix -External } | Should Throw 'unsafe'

@@ -92,17 +92,22 @@ class RemovalTests(unittest.TestCase):
         )
         plan = inventory.inventory(self.prefix)
         self.assertNotIn(str(models), plan["downloads"])
+        self.assertNotIn(str(models), plan["modelCopies"])
         self.assertTrue(any("original model folder" in w for w in plan["warnings"]))
 
     def test_dangerous_copy_path_is_kept(self):
         self.write("agent.yaml", "modelCopyDir: " + json.dumps(str(self.home)))
-        self.assertEqual([], inventory.inventory(self.prefix)["downloads"])
+        plan = inventory.inventory(self.prefix)
+        self.assertEqual([], plan["downloads"])
+        self.assertEqual([], plan["modelCopies"])
 
     def test_broken_yaml_is_reported(self):
         self.write("agent.yaml", "[bad")
         self.write("engines/keep-on-error")
-        self.assertTrue(inventory.inventory(self.prefix)["warnings"])
-        self.assertEqual([], inventory.inventory(self.prefix)["downloads"])
+        plan = inventory.inventory(self.prefix)
+        self.assertTrue(plan["warnings"])
+        self.assertEqual([], plan["downloads"])
+        self.assertEqual([], plan["modelCopies"])
 
     def test_relative_copy_location_is_not_resolved_against_the_removers_directory(
         self,
@@ -110,7 +115,19 @@ class RemovalTests(unittest.TestCase):
         self.write("agent.yaml", "modelCopyDir: ../other-persons-models")
         result = inventory.inventory(self.prefix)
         self.assertEqual([], result["downloads"])
+        self.assertEqual([], result["modelCopies"])
         self.assertTrue(any("working directory" in w for w in result["warnings"]))
+
+    def test_model_copy_dir_is_tracked_separately_from_bulk_downloads(self):
+        copies = self.root / "copies"
+        copies.mkdir()
+        (copies / "copied.gguf").write_text("copy")
+        (copies / "copied.gguf.source.json").write_text('{"source":"/models/a.gguf"}')
+        (copies / "personal.txt").write_text("mine")
+        self.write("agent.yaml", "modelCopyDir: " + json.dumps(str(copies)))
+        plan = inventory.inventory(self.prefix)
+        self.assertNotIn(str(copies), plan["downloads"])
+        self.assertIn(str(copies), plan["modelCopies"])
 
     @unittest.skipUnless(
         sys.platform == "darwin", "AppleScript compiler is available on Mac CI"
@@ -188,6 +205,7 @@ class RemovalTests(unittest.TestCase):
         copies = self.root / "managed copies"
         copies.mkdir()
         (copies / "model.gguf").write_text("copy")
+        (copies / "model.gguf.source.json").write_text('{"source":"/models/model.gguf"}')
         self.write("agent.yaml", "modelCopyDir: " + json.dumps(str(copies)))
         self.write("venv/bin/placeholder")
         (self.prefix / "venv/bin/python").symlink_to(sys.executable)
@@ -241,6 +259,40 @@ class RemovalTests(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(0, third.returncode, third.stdout + third.stderr)
+
+    @unittest.skipIf(
+        os.name == "nt", "POSIX executable integration runs under WSL and CI"
+    )
+    def test_purge_downloads_keeps_non_eugene_files_in_model_copy_dir(self):
+        copies = self.root / "mixed copies"
+        copies.mkdir()
+        (copies / "copied.gguf").write_text("copy")
+        (copies / "copied.gguf.source.json").write_text('{"source":"/models/a.gguf"}')
+        (copies / "personal.txt").write_text("keep me")
+        self.write("agent.yaml", "modelCopyDir: " + json.dumps(str(copies)))
+        self.write("venv/bin/placeholder")
+        (self.prefix / "venv/bin/python").symlink_to(sys.executable)
+        self.write("uninstall/placeholder")
+        shutil.copyfile(
+            ROOT / "uninstall_inventory.py", self.prefix / "uninstall/inventory.py"
+        )
+        shutil.copyfile(ROOT / "uninstall.sh", self.prefix / "uninstall/remove.sh")
+        result = subprocess.run(
+            [
+                "/bin/sh",
+                str(self.prefix / "uninstall/remove.sh"),
+                "--prefix",
+                str(self.prefix),
+                "--purge-downloads",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertFalse((copies / "copied.gguf").exists())
+        self.assertFalse((copies / "copied.gguf.source.json").exists())
+        self.assertTrue((copies / "personal.txt").exists())
+        self.assertIn("not Eugene's copy", result.stdout + result.stderr)
 
 
 class MovedInstallTests(unittest.TestCase):

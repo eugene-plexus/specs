@@ -424,6 +424,46 @@ safe_remove() {
     done < "$RECEIPT/protected.txt"
     if ! rm -rf -- "$target"; then warn "Could not remove $target. Check its permissions and run cleanup again."; fi
 }
+safe_remove_model_copies() {
+    # specs#136: remove only files that have Eugene's `<file>.source.json` record
+    # beside them, plus their records and emptied folders; keep every other file.
+    target=$1
+    case "$target" in /*) ;; *) warn "Kept non-absolute path: $target"; return ;; esac
+    case "$target" in /|/usr|/var|/opt|/Applications|/Users|/home|"$HOME"|"$PREFIX"|*/../*|*/./*) warn "Kept unsafe path: $target"; return ;; esac
+    case "$PREFIX/" in "$target"/*) warn "Kept parent of the installation: $target"; return ;; esac
+    cursor=$target
+    while [ "$cursor" != / ] && [ -n "$cursor" ]; do
+        if [ -L "$cursor" ]; then warn "Kept linked path: $target"; return; fi
+        cursor=$(dirname -- "$cursor")
+    done
+    while IFS= read -r original; do
+        protected=$(map_path "$original")
+        case "$target/" in "$protected/"*) warn "Kept original model folder: $target"; return ;; esac
+        case "$protected/" in "$target/"*) warn "Kept parent of an original model folder: $target"; return ;; esac
+    done < "$RECEIPT/protected.txt"
+    [ -d "$target" ] || return 0
+    kept=0
+    list_file=$(mktemp "${TMPDIR:-/tmp}/eugene-copies.XXXXXX")
+    find "$target" -type f -o -type l > "$list_file" 2>/dev/null || true
+    while IFS= read -r item; do
+        [ -n "$item" ] || continue
+        case "$item" in *.source.json) continue ;; esac
+        if [ ! -L "$item" ] && [ -f "$item.source.json" ] && [ ! -L "$item.source.json" ]; then
+            rm -f -- "$item" "$item.source.json" || warn "Could not remove $item."
+        else
+            kept=$((kept + 1))
+        fi
+    done < "$list_file"
+    rm -f -- "$list_file"
+    find "$target" -depth -type d -exec rmdir {} + 2>/dev/null || true
+    if [ "$kept" -gt 0 ]; then
+        if [ "$kept" -eq 1 ]; then
+            warn "1 file in $target is not Eugene's copy and was kept."
+        else
+            warn "$kept files in $target are not Eugene's copies and were kept."
+        fi
+    fi
+}
 for kind in software downloads data; do
     [ "$kind" = downloads ] && [ "$PURGE_DOWNLOADS" != 1 ] && continue
     [ "$kind" = data ] && [ "$PURGE_DATA" != 1 ] && continue
@@ -431,6 +471,12 @@ for kind in software downloads data; do
         [ -n "$original" ] || continue
         safe_remove "$(map_path "$original")" "$kind"
     done < "$RECEIPT/$kind.txt"
+    if [ "$kind" = downloads ] && [ -f "$RECEIPT/model-copies.txt" ]; then
+        while IFS= read -r original; do
+            [ -n "$original" ] || continue
+            safe_remove_model_copies "$(map_path "$original")"
+        done < "$RECEIPT/model-copies.txt"
+    fi
 done
 
 KEEP=$PREFIX
@@ -461,6 +507,12 @@ fi
         path=$(map_path "$original")
         if [ -e "$path" ]; then echo "Retained download: $path"; fi
     done < "$RECEIPT/downloads.txt"
+    if [ -f "$RECEIPT/model-copies.txt" ]; then
+        while IFS= read -r original; do
+            path=$(map_path "$original")
+            if [ -e "$path" ]; then echo "Retained download: $path"; fi
+        done < "$RECEIPT/model-copies.txt"
+    fi
     echo 'To change your cleanup choices, open uninstall/Remove Eugene.command in the retained folder.'
     if [ -s "$WARNINGS" ]; then echo 'Items to review:'; cat "$WARNINGS"; fi
 } > "$RECEIPT/report.txt"

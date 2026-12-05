@@ -7791,6 +7791,13 @@ components:
         host:
           type: [string, 'null']
           description: The webhook's host only. The address is a secret and is never shown back.
+        allowLanWebhooks:
+          type: boolean
+          default: false
+          description: |
+            When true, alert webhooks may target private RFC1918/LAN addresses
+            (such as Home Assistant or ntfy on the owner's network). Loopback,
+            link-local/cloud metadata, and Eugene's own ports are always refused.
     AlertingSettings:
       type: object
       required: [rules, slos, webhook, defaults]
@@ -7822,6 +7829,12 @@ components:
           type: [string, 'null']
           maxLength: 2048
           description: Absent keeps the webhook; null or empty removes it.
+        allowLanWebhooks:
+          type: boolean
+          description: |
+            Optional owner opt-in allowing alert webhooks on private LAN addresses
+            (default false). Absent keeps the current setting. Loopback, link-local,
+            cloud metadata, and Eugene's own ports are always refused.
     AlertState:
       type: string
       enum: [firing, resolved]
@@ -7960,3 +7973,7 @@ components:
           type: [string, 'null']
           description: The webhook address, sealed under the passphrase-derived key.
         webhookHost: {type: [string, 'null']}
+        allowLanWebhooks:
+          type: boolean
+          default: false
+          description: Owner opt-in allowing private LAN alert webhooks (default false).
