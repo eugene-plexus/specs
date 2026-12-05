@@ -81,6 +81,13 @@
   irm https://raw.githubusercontent.com/eugene-plexus/specs/main/scripts/install.ps1 | iex
 
 .EXAMPLE
+  # Audited install (verify against a release's SHA256SUMS before running):
+  Invoke-WebRequest -Uri https://github.com/eugene-plexus/specs/releases/download/<tag>/install.ps1 -OutFile install.ps1
+  Invoke-WebRequest -Uri https://github.com/eugene-plexus/specs/releases/download/<tag>/SHA256SUMS -OutFile SHA256SUMS
+  (Get-FileHash .\install.ps1 -Algorithm SHA256).Hash # compare against SHA256SUMS
+  .\install.ps1
+
+.EXAMPLE
   # With options (iex cannot pass arguments):
   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eugene-plexus/specs/main/scripts/install.ps1))) -NoService
 

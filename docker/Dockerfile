@@ -40,10 +40,9 @@
 # Build context is the repository root:
 #   docker build -f docker/Dockerfile -t eugene-plexus/control-plane:0.1 .
 
-# Pinned to a Debian release rather than `stable-slim`, which silently
-# becomes a different major version on release day -- the staleness
-# family this project keeps writing down.
-FROM debian:trixie-slim
+# Pinned to a Debian release AND multi-arch OCI manifest digest (TD-10) rather
+# than a moving tag. Refresh the digest explicitly when rebasing the image.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # `curl` is here for two jobs: install.sh fetches uv with it, and the
 # HEALTHCHECK below uses it. `ca-certificates` because both talk TLS.

@@ -66,5 +66,47 @@ class AgentPinsTests(unittest.TestCase):
         self.assertTrue(any(line.startswith("rocm: only in the manifest") for line in found))
 
 
+class SupplyChainHygieneTests(unittest.TestCase):
+    """TD-10: no duplicate requirements.in entries and digest-pinned Dockerfile base."""
+
+    def test_deduplicate_requirements_keeps_tightest_bounds(self) -> None:
+        merged = release_inputs.deduplicate_requirements(
+            [
+                "argon2-cffi>=23.1,<26",
+                "argon2-cffi>=23.1,<24",
+                "pyjwt[crypto]>=2.9,<3",
+                "pyjwt[crypto]>=2.10,<3",
+                "pywin32>=306; sys_platform == 'win32'",
+            ]
+        )
+        self.assertEqual(
+            [
+                "argon2-cffi>=23.1,<24",
+                "pyjwt[crypto]>=2.10,<3",
+                "pywin32>=306; sys_platform == 'win32'",
+            ],
+            merged,
+        )
+
+    def test_release_requirements_in_has_no_duplicate_packages(self) -> None:
+        lines = [
+            line.strip()
+            for line in (SCRIPTS.parent / "release" / "requirements.in")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        self.assertEqual(lines, release_inputs.deduplicate_requirements(lines))
+
+    def test_dockerfile_pins_base_image_by_digest(self) -> None:
+        dockerfile = (SCRIPTS.parent / "docker" / "Dockerfile").read_text(encoding="utf-8")
+        from_lines = [
+            line.strip() for line in dockerfile.splitlines() if line.strip().startswith("FROM ")
+        ]
+        self.assertTrue(from_lines)
+        for line in from_lines:
+            self.assertRegex(line, r"^FROM\s+\S+@sha256:[0-9a-f]{64}(\s+AS\s+\S+)?$")
+
+
 if __name__ == "__main__":
     unittest.main()

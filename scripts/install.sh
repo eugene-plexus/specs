@@ -3,6 +3,12 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/eugene-plexus/specs/main/scripts/install.sh | sh
 #
+# Audited install (verify against a release's SHA256SUMS before running):
+#
+#   curl -fsSLO https://github.com/eugene-plexus/specs/releases/download/<tag>/install.sh
+#   curl -fsSLO https://github.com/eugene-plexus/specs/releases/download/<tag>/SHA256SUMS
+#   sha256sum --check --ignore-missing SHA256SUMS && sh ./install.sh
+#
 # With options (sh cannot take arguments from a pipe without -s):
 #
 #   curl -fsSL .../install.sh | sh -s -- --user

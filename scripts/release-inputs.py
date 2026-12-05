@@ -52,6 +52,64 @@ def check_vllm_images(manifest):
         raise ValueError("release manifest names an unknown vLLM image variant")
 
 
+_REQ_LINE = re.compile(
+    r"^\s*([A-Za-z0-9._-]+)(?:\[([^\]]+)\])?\s*([^;]*?)(?:\s*;\s*(.*))?$"
+)
+
+
+def _version_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version))
+
+
+def deduplicate_requirements(deps: set[str] | list[str]) -> list[str]:
+    """Combine duplicate package specifiers from sibling pyproject.toml files
+    into one canonical line per (normalized package name, marker) (TD-10)."""
+    grouped: dict[tuple[str, str], tuple[str, set[str], list[str]]] = {}
+    for raw in deps:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = _REQ_LINE.match(line)
+        if not match:
+            grouped[(line.lower(), "")] = (line, set(), [])
+            continue
+        name, extras_raw, spec_raw, marker_raw = match.groups()
+        norm_name = re.sub(r"[-_.]+", "-", name).lower()
+        marker = (marker_raw or "").strip()
+        key = (norm_name, marker)
+        canonical_name, extras, specs = grouped.get(key, (name.lower(), set(), []))
+        if extras_raw:
+            extras.update(e.strip().lower() for e in extras_raw.split(",") if e.strip())
+        if spec_raw:
+            specs.extend(s.strip() for s in spec_raw.split(",") if s.strip())
+        grouped[key] = (canonical_name, extras, specs)
+
+    result: list[str] = []
+    for (_norm_name, marker), (name, extras, specs) in sorted(grouped.items()):
+        # Keep tightest >= lower bound and tightest < upper bound, plus any other clauses.
+        lowers: list[tuple[tuple[int, ...], str]] = []
+        uppers: list[tuple[tuple[int, ...], str]] = []
+        others: list[str] = []
+        for s in dict.fromkeys(specs):
+            if s.startswith(">="):
+                lowers.append((_version_tuple(s[2:]), s))
+            elif s.startswith("<") and not s.startswith("<="):
+                uppers.append((_version_tuple(s[1:]), s))
+            else:
+                others.append(s)
+        merged: list[str] = []
+        if lowers:
+            merged.append(max(lowers, key=lambda item: item[0])[1])
+        if uppers:
+            merged.append(min(uppers, key=lambda item: item[0])[1])
+        merged.extend(others)
+        extra_part = f"[{','.join(sorted(extras))}]" if extras else ""
+        spec_part = ",".join(merged)
+        marker_part = f"; {marker}" if marker else ""
+        result.append(f"{name}{extra_part}{spec_part}{marker_part}")
+    return sorted(result)
+
+
 def generate(*, check=False, resolve=False, uv="uv"):
     release = ROOT / "release"
     manifest = json.loads((release / "manifest.json").read_text())
@@ -63,7 +121,9 @@ def generate(*, check=False, resolve=False, uv="uv"):
             deps.update(project["build-system"]["requires"])
             if repo == "agent":
                 deps.update(project["project"]["optional-dependencies"]["service"])
-        (release / "requirements.in").write_text("\n".join(sorted(deps)) + "\n", encoding="utf-8")
+        (release / "requirements.in").write_text(
+            "\n".join(deduplicate_requirements(deps)) + "\n", encoding="utf-8", newline="\n"
+        )
         subprocess.run(
             [
                 uv,
