@@ -195,11 +195,7 @@ def check_addresses(
             network_setting=network_setting,
         )
         if why is not None:
-            named = (
-                ""
-                if host.strip("[]") == str(address)
-                else f"{host} resolves to {address}: "
-            )
+            named = "" if host.strip("[]") == str(address) else f"{host} resolves to {address}: "
             raise AddressRefused(f"{named}{why}")
     return kept
 
@@ -227,18 +223,14 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
         self._purpose = purpose
         self._network_setting = network_setting
 
-    async def _addresses(
-        self, host: str, port: int, seconds: float | None
-    ) -> list[IPAddress]:
+    async def _addresses(self, host: str, port: int, seconds: float | None) -> list[IPAddress]:
         try:
             with anyio.fail_after(seconds):
                 return await self._resolve(host, port)
         except TimeoutError:
             raise httpcore.ConnectTimeout(f"{host} did not resolve in time") from None
         except OSError as exc:
-            raise httpcore.ConnectError(
-                f"{host} did not resolve ({exc.strerror or exc})"
-            ) from None
+            raise httpcore.ConnectError(f"{host} did not resolve ({exc.strerror or exc})") from None
 
     def checked(
         self, host: str, addresses: Iterable[IPAddress], *, port: int | None = None
@@ -263,9 +255,7 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
         local_address: str | None = None,
         socket_options: Any = None,
     ) -> httpcore.AsyncNetworkStream:
-        addresses = self.checked(
-            host, await self._addresses(host, port, timeout), port=port
-        )
+        addresses = self.checked(host, await self._addresses(host, port, timeout), port=port)
         last: Exception | None = None
         for address in addresses:
             try:
