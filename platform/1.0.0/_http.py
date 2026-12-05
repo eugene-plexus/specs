@@ -87,10 +87,6 @@ from ._machine_transport import (
     _machine_transport,
     _origin,
     _route,
-    machine_named,
-    machine_pinned,
-    machine_required,
-    machine_route,
     parse_machine_table,
     refused_pin,
     set_machine_table,
@@ -103,6 +99,32 @@ _TABLE_RECHECK_SECONDS = _mt._TABLE_RECHECK_SECONDS
 def machine_table() -> MachineTable:
     """The table in effect, honouring module-level `_TABLE_RECHECK_SECONDS`."""
     return _mt.machine_table(recheck_seconds=_TABLE_RECHECK_SECONDS)
+
+
+def machine_route(url: str) -> str | None:
+    try:
+        carried = machine_table().carry(httpx.URL(url))
+    except (httpx.InvalidURL, MachineRefused):
+        return None
+    return str(carried) if carried is not None else None
+
+
+def machine_named(url: str) -> bool:
+    try:
+        return machine_table().names_machine(httpx.URL(url))
+    except httpx.InvalidURL:
+        return False
+
+
+def machine_pinned(url: str) -> bool:
+    try:
+        return machine_table().pins(httpx.URL(url)) is not None
+    except httpx.InvalidURL:
+        return False
+
+
+def machine_required() -> bool:
+    return machine_table().required
 
 
 log = logging.getLogger(__name__)
