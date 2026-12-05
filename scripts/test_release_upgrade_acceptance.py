@@ -33,6 +33,15 @@ def test_schema_version_reads_source_without_importing(tmp_path, source, expecte
     assert upgrade.source_schema_version(store) == expected
 
 
+def test_schema_version_follows_parent_package_sibling_from_subpackage(tmp_path):
+    pkg = tmp_path / "eugene_plexus_workbench"
+    (pkg / "store").mkdir(parents=True)
+    (pkg / "collection_store.py").write_text("COLLECTIONS_SCHEMA = 35\n", encoding="utf-8")
+    migrations = pkg / "store/migrations.py"
+    migrations.write_text("SCHEMA_VERSION = collection_store.COLLECTIONS_SCHEMA\n", encoding="utf-8")
+    assert upgrade.source_schema_version(migrations) == 35
+
+
 @pytest.mark.parametrize(
     "source",
     [

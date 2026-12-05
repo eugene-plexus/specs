@@ -89,12 +89,11 @@ def source_schema_version(source: Path, name: str = "SCHEMA_VERSION") -> int:
             definitions.append(node.value)
     assert len(definitions) == 1, f"expected one {name} definition in {source}"
     value = definitions[0]
-    if (
-        isinstance(value, ast.Attribute)
-        and isinstance(value.value, ast.Name)
-        and (source.parent / f"{value.value.id}.py").is_file()
-    ):
-        return source_schema_version(source.parent / f"{value.value.id}.py", value.attr)
+    if isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
+        for directory in (source.parent, source.parent.parent):
+            sibling = directory / f"{value.value.id}.py"
+            if sibling.is_file():
+                return source_schema_version(sibling, value.attr)
     assert (
         isinstance(value, ast.Constant) and type(value.value) is int and value.value > 0
     ), f"expected a positive integer {name} in {source}"
