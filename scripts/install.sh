@@ -76,7 +76,7 @@ set -eu
 
 # --- pins -------------------------------------------------------------
 # Generated from release/manifest.json by scripts/release-inputs.py.
-PIN_AGENT=f3f720dc6d0c963692a76a9e86a70ed3a9c210c5
+PIN_AGENT=62b61230fd1e067bc8f2696628a54ca5b512362b
 PIN_CONTROL=c70ab8b41abbbb2cf0efd86ccfd7b4938f642ff2
 PIN_GATEWAY=b4b63d355e53e742390610d9ef8f5f4bfc88f49c
 PIN_DRIVER=0ed9b899e7f4bfc268c6097b4c7b9a21aa91ef05
