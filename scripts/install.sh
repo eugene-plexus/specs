@@ -70,21 +70,21 @@ set -eu
 
 # --- pins -------------------------------------------------------------
 # Generated from release/manifest.json by scripts/release-inputs.py.
-PIN_AGENT=474baabe18cf192c2d2a627ec5ee997f15f72fcb
-PIN_CONTROL=d067e9f8acea2fc1d37f5d4a60a148fb07566ad0
-PIN_GATEWAY=b29eff87b610133fc6b08db655f3b0b9e0739b97
-PIN_DRIVER=22f8f77604eabe8e9215a05b7efcfcaaf0920f11
-PIN_LIBRARY=f6487f7611bec3259da2cc771c1596a2c127b547
-PIN_STORE=e69f109cadd467c097efe229abc6a1c734848a36
-PIN_TOOL_DRIVER=4ec9254427eeec8f834c550654f751b158498406
-PIN_UI=20cc679c50431bba0df7ec14342762823fc31186   # branch `dist`, not `main`
+PIN_AGENT=d03442f3ddd2c3e0a4516f6d4439ea7c64a8c5aa
+PIN_CONTROL=c70ab8b41abbbb2cf0efd86ccfd7b4938f642ff2
+PIN_GATEWAY=3f7eb2c86eb326fc0e17707e37251eb45f8ceb29
+PIN_DRIVER=1d8a8fe29ccbac6717e9eb5227927e3dee740c64
+PIN_LIBRARY=7fef7d36067accdddfca6af0e31f5c319d91951c
+PIN_STORE=fbba812ce30d39ae1da59d4df31030ad83d78c99
+PIN_TOOL_DRIVER=a1c29ff8a4925e5cc5e9bc43e221e9ed81e2384e
+PIN_UI=ccb687a5a075f2385263ac446ff006395508bb6f   # branch `dist`, not `main`
 
 # The job-site host (Linux system installs only; root installs and runs it,
 # see "a job site on a Linux system install" below). Not in the generated
 # block above: it is not one of the eight packages in the agent's prefix. It
 # must equal SITE_HOST_COMMIT in agent/src/eugene_plexus_agent/site_host.py,
 # and it moves at landing, with the agent's pin.
-PIN_SITE_HOST=42a3e1cfecce12b784c64f6cc0c2f7a3cf4bb32c
+PIN_SITE_HOST=c9e1ddfcaf5d385b0052d8986f159de89628bde1
 
 PY_VERSION=3.12
 # **The oldest uv this installer keeps** (2026-10-03). An install keeps the
