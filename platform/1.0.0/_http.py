@@ -264,9 +264,9 @@ def reset_shared() -> None:
 
 __all__ = [
     "EMPTY_TABLE",
-    "EgressTokenGuardTransport",
     "MACHINE_PINS_ENV",
     "NO_TABLE",
+    "EgressTokenGuardTransport",
     "MachineRefused",
     "MachineTable",
     "MachineTransport",
