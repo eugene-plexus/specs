@@ -67,6 +67,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from . import _machine_transport as _mt
 from ._machine_transport import (
     EMPTY_TABLE,
     MACHINE_PINS_ENV,
@@ -90,12 +91,19 @@ from ._machine_transport import (
     machine_pinned,
     machine_required,
     machine_route,
-    machine_table,
     parse_machine_table,
     refused_pin,
     set_machine_table,
     spki_pin,
 )
+
+_TABLE_RECHECK_SECONDS = _mt._TABLE_RECHECK_SECONDS
+
+
+def machine_table() -> MachineTable:
+    """The table in effect, honouring module-level `_TABLE_RECHECK_SECONDS`."""
+    return _mt.machine_table(recheck_seconds=_TABLE_RECHECK_SECONDS)
+
 
 log = logging.getLogger(__name__)
 
@@ -159,7 +167,7 @@ def internal_client(**kwargs: Any) -> httpx.AsyncClient:
     kwargs.setdefault("verify", ssl_context())
     kwargs.setdefault("trust_env", False)
     kwargs.setdefault("limits", httpx.Limits(keepalive_expiry=_KEEPALIVE_SECONDS))
-    _machine_transport(kwargs)
+    _machine_transport(kwargs, table=machine_table)
     return httpx.AsyncClient(**kwargs)
 
 
@@ -169,7 +177,7 @@ def egress_client(**kwargs: Any) -> httpx.AsyncClient:
     kwargs.setdefault("verify", ssl_context())
     kwargs.setdefault("trust_env", True)
     kwargs.setdefault("limits", httpx.Limits(keepalive_expiry=_KEEPALIVE_SECONDS))
-    _egress_token_guard(kwargs)
+    _egress_token_guard(kwargs, table=machine_table)
     return httpx.AsyncClient(**kwargs)
 
 
@@ -181,9 +189,9 @@ def client_for(url: str, **kwargs: Any) -> httpx.AsyncClient:
     kwargs.setdefault("verify", ssl_context())
     kwargs.setdefault("limits", httpx.Limits(keepalive_expiry=_KEEPALIVE_SECONDS))
     if not kwargs["trust_env"]:
-        _machine_transport(kwargs)
+        _machine_transport(kwargs, table=machine_table)
     else:
-        _egress_token_guard(kwargs)
+        _egress_token_guard(kwargs, table=machine_table)
     _machine_options(kwargs)
     return httpx.AsyncClient(**kwargs)
 
@@ -194,9 +202,9 @@ def sync_client_for(url: str, **kwargs: Any) -> httpx.Client:
     kwargs.setdefault("verify", ssl_context())
     kwargs.setdefault("limits", httpx.Limits(keepalive_expiry=_KEEPALIVE_SECONDS))
     if not kwargs["trust_env"]:
-        _machine_transport(kwargs, sync=True)
+        _machine_transport(kwargs, sync=True, table=machine_table)
     else:
-        _egress_token_guard(kwargs, sync=True)
+        _egress_token_guard(kwargs, sync=True, table=machine_table)
     _machine_options(kwargs)
     return httpx.Client(**kwargs)
 
