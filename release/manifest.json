@@ -3,7 +3,7 @@
   "python": "3.12",
   "uvMinimum": "0.12.18",
   "components": {
-    "agent": "62b61230fd1e067bc8f2696628a54ca5b512362b",
+    "agent": "8b1bf0d528a19acc0dc825f11fb83b2f3be4f8a8",
     "control": "c70ab8b41abbbb2cf0efd86ccfd7b4938f642ff2",
     "gateway": "b4b63d355e53e742390610d9ef8f5f4bfc88f49c",
     "library": "ba67016169ea812ba91f43936d856a6563236abb",
