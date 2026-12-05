@@ -55,7 +55,10 @@ GATES: dict[str, tuple[list[str], str]] = {
     "heads": (["--only", "heads"], "4"),
 }
 
-GATEWAY_ROUTE = "routes/inference.py"
+GATEWAY_PREPARE = "routes/doors/_prepare.py"
+GATEWAY_CHAT = "routes/doors/openai_chat.py"
+GATEWAY_ANTHROPIC = "routes/doors/anthropic.py"
+GATEWAY_RESPONSES = "routes/doors/responses.py"
 DRIVER_OPENAI = "engines/openai_compat_http.py"
 
 #: `(tree, file, old, new)`: `old` must be in the file exactly once.
@@ -138,7 +141,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_PREPARE,
                 '        answered = getattr(self.client, "served_candidate", None)\n'
                 "        if answered is None:\n"
                 "            return self.not_honoured\n"
@@ -190,7 +193,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_PREPARE,
                 "        if failure.status < 500:\n"
                 "            raise\n"
                 "        return _Count(reason=failure.message)\n",
@@ -207,7 +210,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_ANTHROPIC,
                 "        if refusal.status >= 500:\n"
                 "            # The key policy cannot be read: a count that cannot be given, and not a 503\n",
                 "        if False:\n"
@@ -222,7 +225,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_RESPONSES,
                 "        if refusal.status >= 500:\n"
                 "            # The key policy cannot be read: a count that cannot be given, as on the\n",
                 "        if False:\n"
@@ -238,7 +241,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_CHAT,
                 '            headers=ignored_settings.added_to({}, prepared.not_honoured, "chat"),\n',
                 '            headers=ignored_settings.added_to({}, (), "chat"),\n',
             ),
@@ -251,7 +254,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_CHAT,
                 "        return StreamingResponse(\n"
                 "            _stream_completion(\n"
                 "                body, generate, client, table, started, rec=rec, output_cap=prepared.output_cap\n"
@@ -272,7 +275,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_ANTHROPIC,
                 "        return StreamingResponse(\n"
                 "            _stream_anthropic(\n"
                 "                body, prepared, model=body.model, display=anthropic.thinking_display(raw)\n"
@@ -293,7 +296,7 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_RESPONSES,
                 "    for chunk in translator.start():\n        yield chunk\n",
                 "    for chunk in ():\n        yield chunk\n",
             ),
@@ -306,17 +309,17 @@ SABOTAGES: list[Sabotage] = [
         (
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_RESPONSES,
                 "    for chunk in translator.start():\n        yield chunk\n",
                 "    for chunk in ():\n        yield chunk\n",
             ),
             (
                 "gateway",
-                GATEWAY_ROUTE,
+                GATEWAY_RESPONSES,
                 "        return StreamingResponse(\n"
-                "            _stream_responses(body, prepared, translated, response_id, store),\n"
+                "            _stream_responses(body, prepared, translated, response_id, store, plan),\n"
                 '            media_type="text/event-stream",\n',
-                "        _held = _stream_responses(body, prepared, translated, response_id, store)\n"
+                "        _held = _stream_responses(body, prepared, translated, response_id, store, plan)\n"
                 + HOLD
                 + "        return StreamingResponse(\n"
                 "            _chained(),\n"

@@ -41,17 +41,17 @@ def main() -> None:
         run("library", "tests/test_profile_generation.py", "library", 0)
         module = "src/eugene_plexus_gateway/"
         cases = [
-            ("wire-profile-resolver", "gateway", module + "routes/inference.py",
+            ("wire-profile-resolver", "gateway", module + "routes/doors/_prepare.py",
              "client.prepare_request = prepare_candidate", "client.prepare_request = None",
              "tests/test_profile_defaults.py::test_both_doors_preserve_caller_values_and_apply_profile"),
-            ("caller-zero", "gateway", module + "routes/inference.py",
+            ("caller-zero", "gateway", module + "routes/doors/_prepare.py",
              'body.temperature if body.temperature is not None else defaults.get("temperature")',
              'body.temperature or defaults.get("temperature")',
              "tests/test_profile_defaults.py::test_both_doors_preserve_caller_values_and_apply_profile"),
             ("default-selection", "gateway", module + "profiles.py",
              "if profile.default]", "if not profile.default]",
              "tests/test_profile_defaults.py::test_both_doors_preserve_caller_values_and_apply_profile"),
-            ("library-path", "gateway", module + "routes/inference.py",
+            ("library-path", "gateway", module + "routes/doors/_prepare.py",
              'backend.runtime.spec.get("modelPath")', 'backend.runtime.spec.get("localPath")',
              "tests/test_profile_defaults.py::test_both_doors_preserve_caller_values_and_apply_profile"),
             ("fresh-cache", "gateway", module + "profiles.py",

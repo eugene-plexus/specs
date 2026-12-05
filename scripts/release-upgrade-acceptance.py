@@ -414,12 +414,14 @@ if host is not None:
     def expected_workbench_schema(self, version: str) -> int:
         # Each catalogue version has its own venv. Read that version's source,
         # not the sibling main checkout or a venv left from the FROM install.
-        return source_schema_version(
+        pkg = (
             self.prefix
             / "apps/workbench/versions"
             / version
-            / "venv/Lib/site-packages/eugene_plexus_workbench/store.py"
+            / "venv/Lib/site-packages/eugene_plexus_workbench"
         )
+        migrations = pkg / "store/migrations.py"
+        return source_schema_version(migrations if migrations.exists() else pkg / "store.py")
 
     def workbench_schema(self) -> int | None:
         db = self.workbench_db()

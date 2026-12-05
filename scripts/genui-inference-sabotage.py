@@ -20,11 +20,9 @@ from pathlib import Path
 def main() -> int:
     specs = Path(__file__).resolve().parents[1]
     package = specs.parent / "inference-driver/src/eugene_plexus_inference_driver"
-    relative = Path("engines/openai_compat_http.py")
+    relative = Path("engines/_compat_payload.py")
     original = (package / relative).read_bytes()
-    anchor = (
-        'if request.responseFormat is not None:\n            payload["response_format"]'
-    )
+    anchor = 'if request.responseFormat is not None:\n        payload["response_format"]'
     digest = hashlib.sha256(original).hexdigest()
     with tempfile.TemporaryDirectory(prefix="genui-sabotage-") as directory:
         tmp = Path(directory)
