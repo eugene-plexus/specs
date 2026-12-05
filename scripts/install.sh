@@ -83,7 +83,7 @@ PIN_DRIVER=0ed9b899e7f4bfc268c6097b4c7b9a21aa91ef05
 PIN_LIBRARY=ba67016169ea812ba91f43936d856a6563236abb
 PIN_STORE=e4c51294e279eee84dd61d9a5f8ace88873e2d9b
 PIN_TOOL_DRIVER=c10d4786907a0a79a60abe7880744c817fa21b58
-PIN_UI=a6c8f67e8f3882eb8277b2b37100af1faca22bba   # branch `dist`, not `main`
+PIN_UI=195a8869e46979a2c7dc88e8ca1eccb8b70ad5be   # branch `dist`, not `main`
 
 # The job-site host (Linux system installs only; root installs and runs it,
 # see "a job site on a Linux system install" below). Not in the generated
