@@ -77,6 +77,12 @@ STRATA_IDS = [
     "coder-IQ1_M",
     "unsloth-UD-IQ4_XS",
     "unsloth-UD-Q4_K_XL",
+    "qwen4-35b-a3b-UD-Q4_K_XL",
+    "qwen4-35b-a3b-UD-IQ4_XS",
+    "qwen4-35b-a3b-UD-IQ3_XXS",
+    "qwen4-35b-a3b-UD-Q5_K_XL",
+    "qwen4-35b-a3b-UD-Q6_K_XL",
+    "qwen4-35b-a3b-UD-Q8_K_XL",
 ]
 
 
@@ -399,7 +405,7 @@ def main() -> int:
             )
             firsts = [PurePosixPath(m["source"]["file"]).name for m in listed]
             check(
-                "S2 Strata publishes upstream setup's nine choices, and prepares those files only",
+                "S2 Strata publishes upstream setup's choices, and prepares those files only",
                 [m["id"] for m in listed] == STRATA_IDS
                 and all(
                     len(m["source"].get("revision") or "") == 40 and m["source"].get("repoId")
@@ -453,14 +459,15 @@ def main() -> int:
             results = page.get("results") or []
             order = [(r.get("source"), r.get("repo")) for r in results]
             statuses = {s["id"]: s for s in page.get("sources") or []}
+            n_strata = len(STRATA_IDS)
             check(
                 "S4a every source answers together in the list's order (the engines' lists "
                 "first, as this list has them), each result naming its source",
-                order[:9] == [("engines", m["source"]["repoId"]) for m in listed]
-                and order[9:] == [("huggingface", "org/Small-GGUF"), ("huggingface", OTHER_REPO),
-                                  ("corp", CORP_REPO)]
-                and all(r.get("engine") == "strata" for r in results[:9])
-                and [s["results"] for s in statuses.values()] == [9, 2, 1],
+                order[:n_strata] == [("engines", m["source"]["repoId"]) for m in listed]
+                and order[n_strata:] == [("huggingface", "org/Small-GGUF"), ("huggingface", OTHER_REPO),
+                                         ("corp", CORP_REPO)]
+                and all(r.get("engine") == "strata" for r in results[:n_strata])
+                and [s["results"] for s in statuses.values()] == [n_strata, 2, 1],
                 (order, statuses),
             )
             check(
@@ -484,7 +491,7 @@ def main() -> int:
                 v = next(e for e in answer["engines"] if e["engine"] == "strata")
                 return v["verdict"], v["reason"]
 
-            listed_answers = [judged[r["facts"][0]["id"]] for r in results[:9]]
+            listed_answers = [judged[r["facts"][0]["id"]] for r in results[:n_strata]]
             other_row = judged[next(r for r in results if r["repo"] == OTHER_REPO)["facts"][0]["id"]]
             other = client.get(
                 f"{proxy}/v1/catalogue/model", params={"repo": OTHER_REPO, "source": "huggingface"}
@@ -504,7 +511,7 @@ def main() -> int:
                 and other_row["approximate"] is True
                 and version.get("file") == "FlashNext-UD-Q2_K_XL-00001-of-00002.gguf"
                 and strata_verdict(version_answer)
-                == ("no", "runs only the 9 files on its own list, and "
+                == ("no", f"runs only the {n_strata} files on its own list, and "
                           "FlashNext-UD-Q2_K_XL-00001-of-00002.gguf is not one"),
                 (strata_verdict(other_row), strata_verdict(version_answer)),
             )

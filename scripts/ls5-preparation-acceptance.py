@@ -728,7 +728,7 @@ def main() -> int:
                 and (prepared.get("prepared") or {}).get("sourceModelId") == gguf["id"]
                 and provenance.get("entry") == f"strata-{TAG}.json"
                 and provenance.get("recipe") == "strata-prepare"
-                and provenance.get("recipeVersion") == "v0.1.39"
+                and provenance.get("recipeVersion") == "v0.2.28"
                 and (provenance.get("source") or {}).get("repoId") == REPO
                 and "mtp-q2_0" not in listed,
                 {"model": prepared, "provenance": provenance, "names": sorted(listed)},
