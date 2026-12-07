@@ -312,7 +312,7 @@ def main() -> int:
                 "F1 Strata's table has setup's answer for every model on its list",
                 (by["strata"].get("fit") or {}).get("kind") == "engine_table"
                 and set(rows) == listed_files
-                and len(rows) == 9,
+                and len(rows) == 15,
                 by["strata"].get("fit"),
             )
             iq2 = rows.get(f"{FLASH}.gguf", {}).get("fit") or {}

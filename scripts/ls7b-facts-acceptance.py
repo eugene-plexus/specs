@@ -325,10 +325,12 @@ def main() -> int:
 
             hub_first = order_with([corp_source, engine_source])
             lists_first = order_with([engine_source, corp_source])
+            n_listed = len(listed_models)
             check(
                 "F6 results come in the list's order, whatever a source's kind",
-                hub_first == ["corp"] + ["engines"] * 9
-                and lists_first == ["engines"] * 9 + ["corp"],
+                n_listed >= 15
+                and hub_first == ["corp"] + ["engines"] * n_listed
+                and lists_first == ["engines"] * n_listed + ["corp"],
                 (hub_first, lists_first),
             )
         finally:
