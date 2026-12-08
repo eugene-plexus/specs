@@ -8922,6 +8922,11 @@ components:
             `policy: manual` engine the way forward is an install the
             operator performs, and `manualInstall` carries the command
             itself.
+
+            When `installable: true`, a note about the build offered, or
+            absent (row 67a): stable-diffusion.cpp publishes no CUDA build
+            for Linux, so an NVIDIA card there is offered the Vulkan build,
+            and this says so beside the offer.
         manualInstall:
           $ref: "#/components/schemas/ManualInstall"
           description: |
@@ -10040,9 +10045,11 @@ components:
             it does `modelPath`, and passes it with the engine's own flag
             for that slot (`--vae`, `--llm`, `--t5xxl`, ...). `modelPath` is
             the diffusion network (`--diffusion-model`) or a whole
-            checkpoint (`-m`), whichever the file is; a `model` or
-            `diffusion_model` entry here is ignored. Composed from the
-            library model's automatic slots and the profile's choices;
+            checkpoint or diffusers folder (`-m`): a `diffusion_model` or
+            `model` entry here says which (the library's automatic slots
+            carry one), its path is ignored, and without either the
+            file's own tensor names decide. Composed from the library
+            model's automatic slots and the profile's choices;
             `extraArgs` still win, last.
         loras:
           type: array
