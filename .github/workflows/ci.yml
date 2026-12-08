@@ -532,7 +532,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/row67a-models
-          key: row67a-sd-turbo-q4_0-d069ef2b2d3d5c24
+          # The script checks the file's sha256; a new model gets a new name here.
+          key: row67a sd-turbo q4_0
           enableCrossOsArchive: true
       - name: A local image model on stable-diffusion.cpp, CPU only (row 67a)
         if: matrix.shard == 'L3' || matrix.shard == 'W3'
