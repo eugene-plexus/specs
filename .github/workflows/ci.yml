@@ -341,7 +341,8 @@ jobs:
     # C3 builds an app's environment from its archive with uv (2026-10-01).
     # Job Sites waits up to 75 s for a site's own bundle pull (2026-10-05).
     # The tools-are-assumed pair acceptance runs about three minutes (2026-10-12).
-    timeout-minutes: 25
+    # Row 67a's image on a CPU, with its first 1.8 GB download, needs about ten more.
+    timeout-minutes: 35
     # bash for every step, Windows included (see S10 acceptance instruments).
     defaults:
       run:
@@ -523,6 +524,28 @@ jobs:
         with:
           name: row15-disk-prompt-cache-${{ matrix.shard }}
           path: .codex-tmp/row15/**/result.json
+      # Row 67a: stable-diffusion.cpp's CPU build, acquired by the agent's adapter, runs a
+      # small real image model (sd-turbo Q4_0, 1.8 GB, cached by its sha256) under the
+      # agent's supervisor, and a real driver makes a 512x512 PNG. No graphics card.
+      - name: Keep the row 67a image model between runs
+        if: matrix.shard == 'L3' || matrix.shard == 'W3'
+        uses: actions/cache@v4
+        with:
+          path: .cache/row67a-models
+          key: row67a-sd-turbo-q4_0-d069ef2b2d3d5c24
+          enableCrossOsArchive: true
+      - name: A local image model on stable-diffusion.cpp, CPU only (row 67a)
+        if: matrix.shard == 'L3' || matrix.shard == 'W3'
+        run: python specs/scripts/row67a-sd-cpp-acceptance.py --output .codex-tmp/row67a --models .cache/row67a-models
+      - name: Keep row 67a evidence
+        if: always() && (matrix.shard == 'L3' || matrix.shard == 'W3')
+        uses: actions/upload-artifact@v4
+        with:
+          name: row67a-sd-cpp-${{ matrix.shard }}
+          path: |
+            .codex-tmp/row67a/result.json
+            .codex-tmp/row67a/agent.log
+            .codex-tmp/row67a/driver/driver.log
       # Row 12: the numbers a scraper and a collector read, through a real root, agent,
       # driver and gateway, a stand-in llama-server and a stand-in OTLP collector.
       - name: Prometheus metrics, a scrape key and an OTLP export through a real install (row 12)

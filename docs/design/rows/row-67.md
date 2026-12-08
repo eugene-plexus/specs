@@ -68,3 +68,63 @@ downloads and licences (shown before download); admission counting image
 memory correctly (the fit model is measured on the 5090 first).
 
 **Calls:** none.
+
+## 7. What building found (67a-1, 2026-12-08)
+
+Read off stable-diffusion.cpp at `master-1206-baf0da0` and its release
+assets; measured in CI on CPU builds only (no graphics card here).
+
+- **Loading and readiness.** `sd-server` loads the whole model before it
+  opens its port, so alive-and-refusing is `loading`. `--eager-load`
+  reads every weight then, not at the first request. The readiness route
+  is `GET /sdcpp/v1/models/status`; the adapter treats its 200 as ready.
+- **One job at a time.** One mutex guards the context: a second request
+  waits. The driver says so (no streaming, one picture at a time).
+- **Residency.** The model stays loaded for the life of the process.
+  `--max-vram` (sd.cpp's own memory budget) is set from what admission
+  reserved for the launch, unless the profile sets one, so a low
+  estimate offloads to the processor instead of failing. A runtime that
+  autostarts at boot without admission gets sd.cpp's own default.
+- **What the OpenAI route reads.** `/v1/images/generations` reads
+  `prompt`, `n`, `size` (`WxH`), `output_format` and
+  `output_compression`, nothing else. The driver sends only those, and
+  the listing says sizes are multiples of 8. Edits are refused in 67a-1
+  (`maxReferences` 0); they come with 67a-3.
+- **LoRAs.** Per request, in an `<sd_cpp_extra_args>{json}</sd_cpp_extra_args>`
+  tag at the end of the prompt, as `{"lora": [{"path", "multiplier"}]}`.
+  The tag is parsed with no path resolver, so absolute paths work and any
+  file the process can read could be named: the driver refuses a prompt
+  that already carries the tag, before sending it, and adds the profile's
+  stack itself with the node's own paths. sd.cpp keeps the stack in a
+  `std::map`, so order is not preserved inside it; the merges are
+  additive, so order does not change the result. A LoRA is applied when
+  it is asked for and unapplied after, so no restart is needed between
+  stacks. The native route needs LoRA files inside `--lora-model-dir`;
+  the OpenAI route with the tag does not.
+- **Folders.** `--model-dir` gets an empty folder of the runtime's own
+  under the engine root, never a Library folder; `--autodl` is never
+  passed. A diffusers folder with a `unet/` loads with `-m`; one with a
+  `transformer/` does not, and the Library says "no engine here runs this
+  layout".
+- **Builds.** Windows `cuda12` is built with CUDA 12.8.1 for compute
+  capabilities 6.1 to 12.0, so it runs on an RTX 5090; it needs the
+  `cudart-sd-bin-win-cu12-x64.zip` runtime beside it, which the plan
+  fetches. Linux has no CUDA build: an NVIDIA card gets the Vulkan build,
+  and the engine panel says so beside Install. The Linux builds are made
+  on Ubuntu 26.04 and need its glibc; on older systems the exit says
+  "GLIBC_x not found" and the agent names it.
+- **CI evidence.** `scripts/row67a-sd-cpp-acceptance.py` on Linux and
+  Windows: the agent's adapter installs the CPU build, the Library reads
+  sd-turbo Q4_0 as an image model, the supervisor launches it, and a
+  real driver makes a 512x512 PNG. The gateway's wake on the images doors
+  is covered by its unit test, not by this script.
+
+Defaults built (calls in `docs/private/calls.md`, 67a-C1 to C7): LoRAs
+ride each request with node-local paths, not a launch flag; `--max-vram`
+from admission; parts and LoRAs reach a node by its folder mappings
+(a node copy carries the main file only); the image fit's constants
+(2048 bytes a pixel plus 0.5 GiB) are estimates until measured on the
+5090; recipe links (hub `base_model`) and `supported_models` wait for
+67a-2; a model that lacks a text encoder offers every text-encoder part
+the Library lists; every companion restarts once on upgrade (its managed
+keys changed).
