@@ -97,10 +97,12 @@ assets; measured in CI on CPU builds only (no graphics card here).
   that already carries the tag, before sending it, and adds the profile's
   stack itself with the node's own paths. sd.cpp keeps the stack in a
   `std::map`, so order is not preserved inside it; the merges are
-  additive, so order does not change the result. A LoRA is applied when
-  it is asked for and unapplied after, so no restart is needed between
-  stacks. The native route needs LoRA files inside `--lora-model-dir`;
-  the OpenAI route with the tag does not.
+  additive, so order does not change the result. The stack rides each
+  request, so a profile's new stack needs no restart. Not measured: how
+  long a change of stack takes on a real card (the weights are merged
+  in); that is the 5090 measurement, with 67a-3. The native route needs
+  LoRA files inside `--lora-model-dir`; the OpenAI route with the tag
+  does not.
 - **Folders.** `--model-dir` gets an empty folder of the runtime's own
   under the engine root, never a Library folder; `--autodl` is never
   passed. A diffusers folder with a `unet/` loads with `-m`; one with a
