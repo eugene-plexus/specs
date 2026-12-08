@@ -3806,6 +3806,16 @@ components:
           description: |
             The `output_format` values taken. Null where the listing does
             not say: carried, and the answer labelled by its bytes (P2-2).
+        sizeMultiple:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: |
+            A local image model's `size` takes any width and height that are
+            multiples of this many pixels (row 67a: stable-diffusion.cpp
+            takes multiples of 8, or the model's own larger step). Null or
+            absent: the backend checks the size itself.
 
     DriverInfo:
       type: object

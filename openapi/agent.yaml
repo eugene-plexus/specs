@@ -10031,6 +10031,29 @@ components:
             Override the binary for this one runtime, ignoring whatever
             the adapter discovered. For running one model on a custom
             build without disturbing the rest of the install.
+        slots:
+          $ref: "components/common.yaml#/components/schemas/ImageSlotFiles"
+          description: |
+            `sd_cpp` only (row 67a): the file for each part of the image
+            model, by the engine's slot id, as the library spells it. The
+            agent resolves each to this node's spelling at every spawn, as
+            it does `modelPath`, and passes it with the engine's own flag
+            for that slot (`--vae`, `--llm`, `--t5xxl`, ...). `modelPath` is
+            the diffusion network (`--diffusion-model`) or a whole
+            checkpoint (`-m`), whichever the file is; a `model` or
+            `diffusion_model` entry here is ignored. Composed from the
+            library model's automatic slots and the profile's choices;
+            `extraArgs` still win, last.
+        loras:
+          type: array
+          items:
+            $ref: "components/common.yaml#/components/schemas/LoraStackEntry"
+          description: |
+            `sd_cpp` only (row 67a): the LoRAs applied to every image this
+            runtime makes, in order, each with its weight. Resolved to this
+            node's spelling at every spawn and handed to the companion
+            driver, which sends them with each request. Changing them
+            restarts nothing in the engine: they apply per request.
         profile:
           $ref: "#/components/schemas/RuntimeProfile"
 
@@ -10063,7 +10086,7 @@ components:
       # a model carrying it is serialised (a runtime is, on every poll). Absent
       # means `auto`; the text says so.
       type: string
-      enum: [auto, chat, embedding, reranking]
+      enum: [auto, chat, embedding, reranking, image]
       description: |
         What an engine is started to do with its model. A *search model*
         is one that answers `POST /v1/embeddings` (`embedding`) or scores
@@ -10090,6 +10113,11 @@ components:
           refuses a longer input. `extraArgs` still come last.
         * `reranking` — llama.cpp gets `--reranking` (it sets the
           pooling itself) and the same four defaults.
+        * `image` — an image model (row 67a), started by `sd_cpp`. Its
+          companion driver lists the `image` surface and nothing else, so
+          the gateway's image doors route to it. An `sd_cpp` runtime is
+          `image` whatever it declares (`auto` resolves to it); no other
+          engine accepts it.
 
         **Measured on b10948 and b11552 (2026-10-11):** a model started
         without these flags answers neither `POST /v1/embeddings` (501)
@@ -10227,6 +10255,12 @@ components:
           type: string
         binary:
           type: string
+        slots:
+          $ref: "components/common.yaml#/components/schemas/ImageSlotFiles"
+        loras:
+          type: array
+          items:
+            $ref: "components/common.yaml#/components/schemas/LoraStackEntry"
         profile:
           $ref: "#/components/schemas/RuntimeProfile"
         driver:
