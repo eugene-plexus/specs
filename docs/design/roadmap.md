@@ -45,6 +45,7 @@ it qualifies).
 | v0.5.0 | 8, 32, 46 and 75, with the agent#38 and agent#34 fixes; 31i, 36 and 54 | **Released 2026-10-27.** Everything row 11 needs is in, and the gateway's queue changes next. The Mac system service, Skills, the limit on frozen trust and the version in the console reach stable before routing changes under them |
 | v0.6.0 | 11, 12, 13 and 59 | Part 1 is complete: one fair queue, metric names that last, checked engine updates |
 | v0.7.0 | the rest of part 2 (14, 15, 18, 20) | Speed work complete |
+| v0.7.x (next) | 67a (all three parts) | Local images work end to end: a pause point that people can name |
 | v0.7.x | the end of each later part (3, 4, 5, 6), or a week's work | Each part is a set of features a person can name |
 
 - **No version above v0.7** (Troy, 2026-10-27). Release points after v0.7.0
@@ -54,6 +55,17 @@ it qualifies).
 - **A fix for a stable release** goes out as a patch release from its tag
   (row 6) when it is ready. It does not wait for a release point.
 - When rows are added or moved, look again for release points.
+
+## 0. Now: local image models first (Troy, 2026-12-08)
+
+Troy paused the rest of the roadmap and put row 67 at the front. No open row
+is needed for it to work correctly: row 61 (LoRA adapters for chat models)
+and row 73 (vLLM installs) reuse what 67a builds, not the other way round.
+Rows 76-79 (Gemini and Antigravity, prioritised the same day) come next.
+
+| # | Slice | From | Size | Risk | Who | Why here, and what it needs |
+|---|---|---|---|---|---|---|
+| 67 | **Local image models on stable-diffusion.cpp, then local speech.** 67a images: 67a-1 files already in the Library (recognition, every part of a model chosen per profile, stacked LoRAs with weights, sd.cpp installed and run like llama.cpp, image fit, routing on the image doors), 67a-2 search and download from the whole hub with companion files, 67a-3 generation settings and progress. 67b whisper.cpp and Kokoro; 67c Civitai | IMG, MEDIA-LOCAL, MED-later, SRC; MEDIA-ENGINE, MEDIA-FIRST (Troy, 2026-12-08) | L | cross | image users, creatives | Brief: issue #94 and its comments of 2026-12-08. No curated model list (Troy, 2026-12-08). Proved in CI on CPU builds; the GPU fit measurement waits for Troy's OK |
 
 ## 1. Foundations: cheaper now than later
 
@@ -161,7 +173,6 @@ between machines). The next release, v0.4.0, comes after rows 4 and 5.
 | 64 | **Starter set: proof of CPU speed** | LIB-STARTER | M | low | CPU-only users | |
 | 65 | **Ollama: keep a model in the Library, and read a worker's own Ollama store** | CX9-KEEP | S-M | cross | Ollama users | |
 | 66 | **Experimental engines: TensorSharp, NInfer, imp** | ENG-X, A8-NEXT | M each | low | tinkerers | Designed (`rows/row-66.md`): NInfer and imp adapters; TensorSharp researched first |
-| 67 | **Local image models and local media**, with their own admission design and more catalogue sources | IMG, MEDIA-LOCAL, MED-later, SRC | L | cross | image users | Designed (`rows/row-67.md`): stable-diffusion.cpp, whisper.cpp and Kokoro wrapped; image fit; Civitai |
 | 68 | **DeepSeek V4.x Flash through Eugene** | DI8 | M | low | Mac, businesses | Designed (`rows/row-68.md`): architecture, supplied template, DSML tool calls, own-head drafting; needs borrowed hardware to run |
 | 69 | **Creators items 2, 4, 5 and 6.** A benchmark matrix, a shareable card, a presentation view, a public dataset (which needs a privacy design) | CR2, CR4-CR6 | M-L | low; dataset high | creators | Designed (`rows/row-69.md`): matrix, card, presentation view, opt-in dataset to the owner's own account. Call R69-DATASET |
 | 74 | **DeepInfer as an experimental engine.** Wrap it as the other experimental engines are wrapped. First check that it has an online server and runs on a consumer card | DI-C5 (Troy, 2026-10-21: yes, at the end of the roadmap) | M | low | people trying new engines | Designed (`rows/row-74.md`): a gate first (an online server and a consumer card), then row 66's wrapping |
