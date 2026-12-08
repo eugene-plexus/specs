@@ -1,8 +1,8 @@
-# Use a local model from Claude Code, Codex or Open WebUI
+# Use a local model from Claude Code, Codex, Gemini CLI or Open WebUI
 
-These recipes describe [v0.2.0](releases/v0.2.0.md). Update the root first, then
+These recipes describe the current console recipes (updated through v0.7.4+). Update the root first, then
 every other machine. Create a named client key in
-**Home → Use it from your apps**. Use the gateway address shown there; an engine's
+**Home → Use it from your apps** (or **Connect apps**). Use the gateway address shown there; an engine's
 own port bypasses Eugene's authentication and routing. The console writes each
 recipe below for you, with your address, key, model and the model's window.
 
@@ -105,6 +105,57 @@ their sub-agent tools as one `namespace` tool, which v0.2.0 accepts; the console
 keys were read from Codex's source (as of 0.160.0), and no run with a 0.133 or
 later client is recorded. Codex's auto-compaction against this door was not
 exercised.
+
+## Gemini CLI and Google GenAI SDK
+
+Eugene's gateway serves the Gemini API door at `/v1beta/models/...` and `/v1/models/...`
+(`generateContent`, `streamGenerateContent?alt=sse`, `countTokens`, and model listing/get).
+Set these variables in the terminal where you launch Gemini CLI:
+
+```text
+GOOGLE_GEMINI_BASE_URL=http://YOUR-GATEWAY:8080
+GEMINI_API_KEY=YOUR-CLIENT-KEY
+GEMINI_MODEL=YOUR-MODEL-ID
+```
+
+The base URL has **no `/v1` or `/v1beta` suffix**: Gemini CLI and the `google-genai` SDK append
+`/v1beta` themselves. Gemini CLI also sends a background routing-classifier request for a
+Gemini model name (such as `gemini-3.5-flash-lite`); Eugene resolves unknown Gemini model names
+to `role:chat` by default, or to whatever model you assign under **Gemini model names** in
+gateway settings.
+
+In Python with `google-genai`:
+
+```python
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    api_key="YOUR-CLIENT-KEY",
+    http_options=types.HttpOptions(base_url="http://YOUR-GATEWAY:8080"),
+)
+reply = client.models.generate_content(model="YOUR-MODEL-ID", contents="Say hi")
+print(reply.text)
+```
+
+What was measured: [row 58](design/gemini-door.md) captured Gemini CLI 0.64.0 and `google-genai`
+2.31.0 against a local listener and verified both wire spellings in CI against a fixture backend.
+A live run with Gemini CLI against real local engines remains to be recorded (row 78).
+
+## Antigravity and Gemini CLI with Workbench (MCP)
+
+Antigravity (`agy` CLI, IDE, App) and Gemini CLI can search your Workbench notes and documents
+and suggest notes through a Workbench connection (**Memory → Connections to other apps**):
+
+- **Antigravity:** add the `workbench` entry Workbench generates to `~/.gemini/config/mcp_config.json`
+  (or `.agents/mcp_config.json` in a workspace, or via `... → MCP Servers → Manage MCP Servers → View raw config`).
+  Antigravity requires `"serverUrl"` for Streamable HTTP servers and ignores `"url"` or `"httpUrl"`.
+- **Gemini CLI:** run the `gemini mcp add --transport http --scope user` command Workbench generates
+  (which writes `"httpUrl"` in `~/.gemini/settings.json`; Gemini CLI treats `"url"` as SSE).
+
+Note on Antigravity model routing: the primary Antigravity desktop IDE/App authenticates with
+Google OAuth and does not expose a native BYOK custom base-URL setting in its UI. Direct custom
+endpoint support and an `agy` CLI backend are tracked on the roadmap (rows 77 and 79).
 
 ## Open WebUI 0.11.3
 
