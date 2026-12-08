@@ -2579,7 +2579,9 @@ components:
             a handle.
 
             A `.gguf` file for GGUF (the **first** shard when split), a
-            directory for safetensors, the provenance file
+            directory for safetensors (or one `.safetensors` file for an
+            image model, a component or a LoRA that is a single file, row
+            67a), the provenance file
             (`<name>.eugene-prepared.json`) for `prepared`. This is what
             goes on a runtime's `modelPath`.
 
@@ -4532,6 +4534,12 @@ components:
           type: object
           additionalProperties:
             type: string
+        slots:
+          $ref: 'components/common.yaml#/components/schemas/ImageSlotFiles'
+        loras:
+          type: array
+          items:
+            $ref: 'components/common.yaml#/components/schemas/LoraStackEntry'
         notes:
           type: string
         builtBy:
@@ -6097,7 +6105,6 @@ components:
       required:
         - verdict
         - requiredBytes
-        - contextLength
         - basis
       properties:
         verdict:
@@ -6139,7 +6146,10 @@ components:
         contextLength:
           type: integer
           minimum: 1
-          description: The context this verdict is for. Change it and the verdict changes.
+          description: |
+            The context this verdict is for. Change it and the verdict
+            changes. Absent for an `image` fit (row 67a), which has no
+            context: its term is the image size.
         kvCacheType:
           $ref: '#/components/schemas/KvCacheType'
         attentionLayers:
