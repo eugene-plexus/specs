@@ -121,12 +121,14 @@ assets; measured in CI on CPU builds only (no graphics card here).
   real driver makes a 512x512 PNG. The gateway's wake on the images doors
   is covered by its unit test, not by this script.
 
-Defaults built (calls in `docs/private/calls.md`, 67a-C1 to C7): LoRAs
-ride each request with node-local paths, not a launch flag; `--max-vram`
-from admission; parts and LoRAs reach a node by its folder mappings
-(a node copy carries the main file only); the image fit's constants
-(2048 bytes a pixel plus 0.5 GiB) are estimates until measured on the
-5090; recipe links (hub `base_model`) and `supported_models` wait for
-67a-2; a model that lacks a text encoder offers every text-encoder part
-the Library lists; every companion restarts once on upgrade (its managed
-keys changed).
+Defaults built (calls in `docs/private/calls.md`, 67a-C1 to C5): LoRAs
+ride each request with node-local paths, not a launch folder (C1);
+`--max-vram` from admission (C2); parts and LoRAs reach a node by its
+folder mappings, a node copy carries the main file only (C3); Linux with
+NVIDIA installs the Vulkan build (C4); a diffusers folder with a
+`transformer/` is listed, not runnable (C5). Also built: the image fit's
+constants (2048 bytes a pixel plus 0.5 GiB) are estimates until measured
+on the 5090; recipe links (hub `base_model`) and `supported_models` wait
+for 67a-2; a model that lacks a text encoder offers every text-encoder
+part the Library lists; every companion restarts once on upgrade (its
+managed keys changed).
