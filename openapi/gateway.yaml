@@ -1227,6 +1227,150 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GeminiCountTokensRequest'
+  /v1beta/models/{model}:embedContent:
+    parameters:
+    - name: model
+      in: path
+      required: true
+      description: Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings).
+      schema:
+        type: string
+    post:
+      tags:
+      - inference
+      operationId: embedGeminiContentBeta
+      summary: Generate one embedding vector in Gemini native form.
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeminiEmbedContentRequest'
+      responses:
+        '200':
+          description: One embedding vector.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiEmbedContentResponse'
+        '400':
+          description: Unsupported field or malformed embedding request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiErrorResponse'
+  /v1beta/models/{model}:batchEmbedContents:
+    parameters:
+    - name: model
+      in: path
+      required: true
+      description: Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings).
+      schema:
+        type: string
+    post:
+      tags:
+      - inference
+      operationId: batchEmbedGeminiContentsBeta
+      summary: Generate a batch of embedding vectors in Gemini native form.
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeminiBatchEmbedContentsRequest'
+      responses:
+        '200':
+          description: Embedding vectors in request order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiBatchEmbedContentsResponse'
+        '400':
+          description: Unsupported field or malformed batch embedding request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiErrorResponse'
+  /v1/models/{model}:embedContent:
+    parameters:
+    - name: model
+      in: path
+      required: true
+      description: Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings).
+      schema:
+        type: string
+    post:
+      tags:
+      - inference
+      operationId: embedGeminiContentV1
+      summary: Generate one embedding vector in Gemini v1 form.
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeminiEmbedContentRequest'
+      responses:
+        '200':
+          description: One embedding vector.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiEmbedContentResponse'
+        '400':
+          description: Unsupported field or malformed embedding request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiErrorResponse'
+  /v1/models/{model}:batchEmbedContents:
+    parameters:
+    - name: model
+      in: path
+      required: true
+      description: Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings).
+      schema:
+        type: string
+    post:
+      tags:
+      - inference
+      operationId: batchEmbedGeminiContentsV1
+      summary: Generate a batch of embedding vectors in Gemini v1 form.
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeminiBatchEmbedContentsRequest'
+      responses:
+        '200':
+          description: Embedding vectors in request order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiBatchEmbedContentsResponse'
+        '400':
+          description: Unsupported field or malformed batch embedding request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiErrorResponse'
   /v1beta/models:
     get:
       tags:
@@ -6515,8 +6659,8 @@ components:
     GeminiThinkingConfig:
       type: object
       description: |-
-        thinkingLevel LOW, MEDIUM, HIGH maps to reasoning_effort low, medium, high (case
-        insensitive). thinkingBudget maps 0 to none, 1..1024 to low, 1025..8192 to medium, larger
+        thinkingLevel MINIMAL, LOW, MEDIUM, HIGH maps to reasoning_effort none, low, medium, high
+        (case insensitive). thinkingBudget maps 0 to none, 1..1024 to low, 1025..8192 to medium, larger
         values to high; -1 leaves the backend default. An exact positive budget is not promised:
         thinkingConfig.thinkingBudget is named in ignored-settings when reduced to effort. A level
         and budget together are a 400 naming thinkingConfig. includeThoughts controls returning
@@ -6666,6 +6810,62 @@ components:
         cachedContentTokenCount:
           type: integer
           minimum: 0
+    GeminiContentEmbedding:
+      type: object
+      required:
+      - values
+      properties:
+        values:
+          type: array
+          items:
+            type: number
+    GeminiEmbedContentRequest:
+      type: object
+      required:
+      - content
+      properties:
+        model:
+          type: string
+        content:
+          $ref: '#/components/schemas/GeminiContent'
+        taskType:
+          type: string
+        task_type:
+          type: string
+        title:
+          type: string
+        outputDimensionality:
+          type: integer
+          minimum: 1
+        output_dimensionality:
+          type: integer
+          minimum: 1
+    GeminiEmbedContentResponse:
+      type: object
+      required:
+      - embedding
+      properties:
+        embedding:
+          $ref: '#/components/schemas/GeminiContentEmbedding'
+    GeminiBatchEmbedContentsRequest:
+      type: object
+      required:
+      - requests
+      properties:
+        requests:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GeminiEmbedContentRequest'
+    GeminiBatchEmbedContentsResponse:
+      type: object
+      required:
+      - embeddings
+      properties:
+        embeddings:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeminiContentEmbedding'
     GeminiListModelsResponse:
       type: object
       required:
