@@ -13,10 +13,12 @@ Checks:
     generic adapter hook, and the installed build has `sd-server`;
  2. the Library reads the model file as an image model (task `image_generation`, a whole
     checkpoint whose VAE and text encoder are bundled), with nothing missing;
- 3. the launch line names the model with `-m`, loads every weight before the port opens
-    (`--eager-load`), and gives `--model-dir` an empty folder of the runtime's own, never the
-    model's folder; `--autodl` is never on it;
- 4. the runtime is `ready` only once `sd-server` answers its readiness route;
+ 3. the launch line names the model with `-m`, reads every file before the port opens
+    (`--eager-load`), gives its first `--model-dir` an empty folder of the runtime's own and then
+    the Library folder (67a-4), and never `--autodl`;
+ 4. (67a-4) the runtime is `ready` only after its warm-up picture: the agent says `loading` while
+    sd-server's status route already answers, its log says the warm-up was done before the agent
+    says `ready`, and no output file was written;
  5. the driver lists the model with the `image` surface alone, makes a 512x512 PNG through
     `/v1/image`, and refuses a prompt that carries `<sd_cpp_extra_args>` before sending it;
  6. nothing was written in the model's folder, and a stop stops the engine;
@@ -30,10 +32,15 @@ Checks:
     job before its finished PNG;
 10. /v1/images/edits with the first picture as its reference gives a 512x512 PNG (sd-turbo
     edits from an init image), and a prompt carrying `<sd_cpp_extra_args>` is still refused
-    through the gateway.
+    through the gateway;
+11. (67a-4) a per-request LoRA, by its absolute path in the Library folder, gives a 512x512 PNG
+    through the gateway: sd-server reads it because the Library folder is one of its roots;
+12. (67a-4) a LoRA outside every Library folder, even one the Library lists, is refused by the
+    driver before sd-server is asked (the driver's words, not sd-server's "read denied").
 
-A per-request LoRA is not run here: it needs a LoRA made for the model and a Library to
-name it; the gateway's and driver's unit tests cover its resolution and refusals.
+The LoRA is pbarbarant/sd-sonio `pytorch_lora_weights_healthy.safetensors` (MIT, 3.4 MB, made
+for stabilityai/sd-turbo), pinned by revision and sha256. The stand-in agent answers the
+gateway's Library lookups for it.
 
 `--models` keeps the model file between runs (CI caches it); without it the file is deleted
 at the end. The evidence is `result.json` in the output folder.
@@ -58,6 +65,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
@@ -67,6 +75,13 @@ MODEL_SHA256 = "d069ef2b2d3d5c2465662d706c242a1016db56163c109bd7e3008a94cdd00359
 NEVER = set(range(8079, 8084)) | set(range(8279, 8284))
 RUNTIME = "r67a-sd-turbo"
 ALIAS = "sd-turbo"
+#: Row 67a-4: a LoRA made for sd-turbo, small, MIT (base_model stabilityai/sd-turbo).
+LORA_URL = (
+    "https://huggingface.co/pbarbarant/sd-sonio/resolve/"
+    "5aa3d8f61d35c542620ad1b607c0ba4076ce723e/pytorch_lora_weights_healthy.safetensors"
+)
+LORA_SHA256 = "afe7217dc2df11bf97e41e08d05a575df877fbd20da398e50f54797426eabfcc"
+LORA_NAME = "sd-sonio-healthy.safetensors"
 
 
 def load(name: str) -> Any:
@@ -176,13 +191,36 @@ def library_reads(model: Path) -> dict[str, Any]:
     return entry.model_dump(mode="json", exclude_none=True)
 
 
+def tree(folder: Path) -> list[tuple[str, int]]:
+    """Every file under `folder`, with its size: what "nothing written" compares."""
+    return sorted(
+        (str(p.relative_to(folder)), p.stat().st_size) for p in folder.rglob("*") if p.is_file()
+    )
+
+
 class Run:
-    def __init__(self, root: Path, build: Any, model: Path, result: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        root: Path,
+        build: Any,
+        model: Path,
+        result: dict[str, Any],
+        library: Path,
+        lora: Path,
+        outside: Path,
+    ) -> None:
+        from eugene_plexus_agent import companions
         from eugene_plexus_agent.runtimes import RuntimeSupervisor
 
         self.root = root
         self.model = model
         self.result = result
+        self.library = library
+        self.lora = lora
+        self.outside = outside
+        # The agent's own wiring (app.py), with the one Library folder this node opens as is.
+        companions.set_local_path_resolver(None)
+        companions.set_library_folders(lambda: [str(library)])
         self.config: dict[str, Any] = {
             "engineBinaryRoots": [str(build.binary.parent)],
             "allowUnrestrictedEngineLaunch": True,
@@ -210,23 +248,38 @@ class Run:
         )
 
     async def start(self) -> dict[str, Any]:
+        """Start it and wait for `ready`, watching the agent and sd-server side by side
+        (67a-4): `loadingWhilePortAnswered` is the agent saying `loading` while sd-server's
+        status route already answers 200; `warmUpLoggedBeforeReady` is the agent's log
+        holding the warm-up's end when the agent first says `ready`."""
         spec = self.spec()
         self.specs[:] = [spec]
         self.supervisor.add_and_start(spec)
         await self.supervisor.start_readiness_loop(lambda: list(self.specs))
         deadline = time.perf_counter() + 600
         seen: list[str] = []
-        while time.perf_counter() < deadline:
-            runtime = self.supervisor.compose(spec)
-            status = runtime.status.value
-            if not seen or seen[-1] != status:
-                seen.append(status)
-            assert status not in ("crashed", "exited"), runtime.lastError
-            if status == "ready":
-                out = runtime.model_dump(mode="json")
-                out["statuses"] = seen
-                return out
-            await asyncio.sleep(0.1)
+        answered_while_loading = False
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as probe:
+            while time.perf_counter() < deadline:
+                runtime = self.supervisor.compose(spec)
+                status = runtime.status.value
+                if not seen or seen[-1] != status:
+                    seen.append(status)
+                assert status not in ("crashed", "exited"), runtime.lastError
+                if status == "ready":
+                    log = (self.root / "agent.log").read_text(encoding="utf-8", errors="replace")
+                    out = runtime.model_dump(mode="json")
+                    out["statuses"] = seen
+                    out["loadingWhilePortAnswered"] = answered_while_loading
+                    out["warmUpLoggedBeforeReady"] = "warm-up done in" in log
+                    return out
+                if status == "loading" and not answered_while_loading:
+                    try:
+                        answer = await probe.get(self.base + "/sdcpp/v1/models/status")
+                        answered_while_loading = answer.status_code == 200
+                    except httpx.HTTPError:
+                        pass
+                await asyncio.sleep(0.1)
         raise AssertionError(f"not ready: {self.supervisor.compose(spec).model_dump(mode='json')}")
 
 
@@ -263,6 +316,8 @@ class StandInAgent(BaseHTTPRequestHandler):
     """Row 67a-3: the gateway's agent, naming the one driver; nothing else of an agent."""
 
     driver_url = ""
+    #: Row 67a-4: the Library items a lookup by path finds, by path.
+    library_items: dict[str, dict[str, Any]] = {}
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
@@ -289,11 +344,21 @@ class StandInAgent(BaseHTTPRequestHandler):
             return self._json({"runtimes": []})
         if path == "/v1/node":
             return self._json({"name": "r67a-node", "enrolled": False})
+        if path == "/api/proxy/library/v1/models":
+            # Row 67a-4: the gateway's live lookup of a request's LoRA, by path.
+            query = parse_qs(urlsplit(self.path).query)
+            wanted = (query.get("path") or [""])[0]
+            item = self.library_items.get(wanted)
+            return self._json({"models": [item] if item else []})
         return self._json({"detail": "not here"}, status=404)
 
 
-def start_agent(driver_url: str) -> tuple[ThreadingHTTPServer, str]:
-    handler = type("Agent", (StandInAgent,), {"driver_url": driver_url})
+def start_agent(
+    driver_url: str, library_items: dict[str, dict[str, Any]]
+) -> tuple[ThreadingHTTPServer, str]:
+    handler = type(
+        "Agent", (StandInAgent,), {"driver_url": driver_url, "library_items": library_items}
+    )
     server = ThreadingHTTPServer(("127.0.0.1", free_port()), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_address[1]}"
@@ -345,7 +410,11 @@ async def gateway_checks(run: Run, driver: str) -> None:
     record = run.result["checks"]
     found: dict[str, Any] = {}
     run.result["gateway"] = found
-    agent, agent_url = start_agent(driver)
+    items = {
+        str(path): {"id": f"{index:016x}", "kind": "lora", "path": str(path), "name": path.stem}
+        for index, path in enumerate((run.lora, run.outside), start=1)
+    }
+    agent, agent_url = start_agent(driver, items)
     process, gateway = start_gateway(run.root / "gateway", agent_url)
     try:
         async with httpx.AsyncClient(timeout=900, trust_env=False) as client:
@@ -432,35 +501,90 @@ async def gateway_checks(run: Run, driver: str) -> None:
             record["10 an edit from a reference gives a PNG; extra args are still refused"] = (
                 "passed"
             )
+
+            # Row 67a-4: a request's LoRA, by its absolute path in the Library folder.
+            with_lora = {
+                **ask,
+                "x_eugene_plexus": {
+                    "image": {
+                        "seed": 42,
+                        "steps": 1,
+                        "cfg": 1.0,
+                        "loras": [{"file": str(run.lora), "weight": 1.0}],
+                    }
+                },
+            }
+            started = time.perf_counter()
+            made = picture(await client.post(door, json=with_lora))
+            found["loraSeconds"] = round(time.perf_counter() - started, 1)
+            found["loraSameBytesAsWithout"] = made == first
+            found["lora"] = {"url": LORA_URL, "sha256": LORA_SHA256, "path": str(run.lora)}
+            process = run.supervisor._processes.get(RUNTIME)
+            tail = getattr(process, "output_tail", "") or ""
+            found["loraEngineLines"] = [
+                line.strip() for line in tail.splitlines() if "lora" in line.lower()
+            ][-12:]
+            record["11 a request's LoRA in the Library folder gives a PNG through the gateway"] = (
+                "passed"
+            )
+
+            outside = {
+                **with_lora,
+                "x_eugene_plexus": {
+                    "image": {
+                        "seed": 42,
+                        "steps": 1,
+                        "loras": [{"file": str(run.outside), "weight": 1.0}],
+                    }
+                },
+            }
+            refused = await client.post(door, json=outside)
+            found["outsideRefusal"] = refused.text[:400]
+            assert refused.status_code == 400, refused.text
+            assert "not in a Library folder" in refused.text, refused.text
+            assert "read denied" not in refused.text, refused.text
+            record["12 a LoRA outside the Library is refused before sd-server is asked"] = "passed"
     finally:
         stop(process)
         agent.shutdown()
 
 
 async def checks(run: Run) -> None:
-    from eugene_plexus_agent.engines.sd_cpp import SdCppAdapter
+    from eugene_plexus_agent import companions
 
     record = run.result["checks"]
-    before = sorted(p.name for p in run.model.parent.iterdir())
+    before = tree(run.library)
+    output = run.binary.parent / "output"
+    output_before = output.exists()
     runtime = await run.start()
     argv = runtime.get("argv") or []
     run.result["argv"] = argv
     assert "-m" in argv and argv[argv.index("-m") + 1] == str(run.model), argv
     assert "--eager-load" in argv, argv
     assert "--autodl" not in argv, argv
-    model_dir = Path(argv[argv.index("--model-dir") + 1])
-    assert model_dir.resolve() != run.model.parent.resolve(), "--model-dir is the model's folder"
-    assert model_dir.resolve().is_relative_to((run.root / "engines").resolve()), model_dir
+    assert "--lora-model-dir" not in argv, argv
+    roots = [argv[i + 1] for i, word in enumerate(argv) if word == "--model-dir"]
+    own = Path(roots[0])
+    assert own.resolve() != run.model.parent.resolve(), "--model-dir is the model's folder"
+    assert own.resolve().is_relative_to((run.root / "engines").resolve()), own
+    assert not any(own.iterdir()), f"the runtime's own model root is not empty: {own}"
+    assert roots[1:] == [str(run.library)], roots
     record["3 the launch line"] = "passed"
 
-    async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
-        status = await client.get(run.base + "/sdcpp/v1/models/status")
-        assert status.status_code == 200, status.text
     run.result["statuses"] = runtime["statuses"]
-    record["4 ready once sd-server answers its readiness route"] = "passed"
+    run.result["loadingWhilePortAnswered"] = runtime["loadingWhilePortAnswered"]
+    run.result["warmUpLoggedBeforeReady"] = runtime["warmUpLoggedBeforeReady"]
+    assert runtime["loadingWhilePortAnswered"], (
+        f"the agent never said loading while sd-server answered: {runtime['statuses']}"
+    )
+    assert runtime["warmUpLoggedBeforeReady"], "ready before the agent logged its warm-up"
+    run.result["outputFolderWritten"] = output.exists() and not output_before
+    assert not run.result["outputFolderWritten"], f"sd-server wrote {output}"
+    record["4 ready only after the warm-up picture, as the agent reports it"] = "passed"
 
-    overrides = SdCppAdapter().companion_overrides(run.spec())
+    overrides = companions.companion_overrides(run.spec())
     assert overrides.get("imageModel") is True, overrides
+    assert overrides.get("imageLibraryFolders") == [f"{run.library}\t{run.library}"], overrides
     process, base = start_driver(run.root / "driver", driver_document(overrides, run.base))
     try:
         async with httpx.AsyncClient(timeout=900, trust_env=False) as client:
@@ -510,9 +634,9 @@ async def checks(run: Run) -> None:
             break
         await asyncio.sleep(0.2)
     assert run.supervisor.compose(run.spec()).status.value in ("stopped", "exited")
-    after = sorted(p.name for p in run.model.parent.iterdir())
-    assert after == before, f"the model's folder changed: {before} -> {after}"
-    record["6 nothing written beside the model; a stop stops it"] = "passed"
+    after = tree(run.library)
+    assert after == before, f"the Library folder changed: {before} -> {after}"
+    record["6 nothing written in the Library folder; a stop stops it"] = "passed"
 
 
 async def main(args: argparse.Namespace) -> None:
@@ -523,11 +647,14 @@ async def main(args: argparse.Namespace) -> None:
         level=logging.INFO,
         handlers=[logging.FileHandler(root / "agent.log", encoding="utf-8"), logging.StreamHandler()],
     )
-    result: dict[str, Any] = {"modelUrl": MODEL_URL, "checks": {}}
+    result: dict[str, Any] = {"modelUrl": MODEL_URL, "loraUrl": LORA_URL, "checks": {}}
     run: Run | None = None
     models = (args.models or root / "models").resolve()
-    # The model alone in its folder, so the scan and the folder check see only it.
+    # The model alone in its folder, so the scan sees only it. `models` is the Library folder.
     model = models / "sd-turbo" / MODEL_URL.rsplit("/", 1)[1]
+    lora = models / "sd-turbo-loras" / LORA_NAME
+    # The same file outside every Library folder (67a-4, check 12).
+    outside = root / "outside" / LORA_NAME
     try:
         from eugene_plexus_agent._http import aclose_shared
 
@@ -536,9 +663,13 @@ async def main(args: argparse.Namespace) -> None:
         result["checks"]["1 the agent installs the CPU build"] = "passed"
         model.parent.mkdir(parents=True, exist_ok=True)
         await download(MODEL_URL, model, MODEL_SHA256)
+        lora.parent.mkdir(parents=True, exist_ok=True)
+        await download(LORA_URL, lora, LORA_SHA256)
+        outside.parent.mkdir(parents=True, exist_ok=True)
+        outside.write_bytes(lora.read_bytes())
         result["library"] = library_reads(model)
         result["checks"]["2 the Library reads an image model"] = "passed"
-        run = Run(root, build, model, result)
+        run = Run(root, build, model, result, models, lora, outside)
         await checks(run)
         result["passed"] = True
     except BaseException as exc:
@@ -550,8 +681,10 @@ async def main(args: argparse.Namespace) -> None:
             await run.supervisor.stop_all()
         await aclose_shared()
         (root / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-        if args.models is None and model.exists():
-            model.unlink()
+        if args.models is None:
+            for kept in (model, lora):
+                if kept.exists():
+                    kept.unlink()
 
 
 if __name__ == "__main__":

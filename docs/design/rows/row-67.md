@@ -74,10 +74,11 @@ memory correctly (the fit model is measured on the 5090 first).
 Read off stable-diffusion.cpp at `master-1206-baf0da0` and its release
 assets; measured in CI on CPU builds only (no graphics card here).
 
-- **Loading and readiness.** `sd-server` loads the whole model before it
-  opens its port, so alive-and-refusing is `loading`. `--eager-load`
-  reads every weight then, not at the first request. The readiness route
-  is `GET /sdcpp/v1/models/status`; the adapter treats its 200 as ready.
+- **Loading and readiness.** Corrected by 67a-4 (§10): `sd-server` opens
+  its port before the model is on the card. `--eager-load` only reads the
+  files early; the weights load at the first picture, and
+  `GET /sdcpp/v1/models/status` answers `configured` at once. So a 200
+  there is not ready: the agent makes one small picture first.
 - **One job at a time.** One mutex guards the context: a second request
   waits. The driver says so (no streaming, one picture at a time).
 - **Residency.** The model stays loaded for the life of the process.
@@ -104,8 +105,8 @@ assets; measured in CI on CPU builds only (no graphics card here).
   LoRA files inside `--lora-model-dir`; the OpenAI route with the tag
   does not.
 - **Folders.** `--model-dir` gets an empty folder of the runtime's own
-  under the engine root, never a Library folder; `--autodl` is never
-  passed. A diffusers folder with a `unet/` loads with `-m`; one with a
+  under the engine root; `--autodl` is never passed. (67a-4, §10: each
+  Library folder follows it as a further root, read only.) A diffusers folder with a `unet/` loads with `-m`; one with a
   `transformer/` does not, and the Library says "no engine here runs this
   layout".
 - **Builds.** Windows `cuda12` is built with CUDA 12.8.1 for compute
@@ -268,3 +269,86 @@ route by LoRA stack (C9); per-request LoRAs in the API only (C10); an
 edit with LoRAs refused on an init-image model (C11); Workbench shows
 progress and previews for a local model with no switch (C12). Nothing is
 deleted and no chat is kept anywhere new.
+
+## 10. What building found (67a-4, 2026-12-09)
+
+From the first GPU run (specs#149: RTX 5090, stable-diffusion.cpp
+`master-1206-baf0da0`, CUDA 12 build) and upstream's source at that tag;
+built and run in CI on the CPU builds only.
+
+- **What sd-server may read.** A file a request names (a LoRA in the
+  prompt's tag, a DGL input) is read only under a model root: each
+  `--model-dir` (repeatable), `--lora-model-dir` (one folder) and
+  `--hires-upscalers-dir` (`async_jobs.cpp` `allowed_dgl_path`,
+  `configure_server_file_access`), checked after links are followed. The
+  files named at launch (`-m`, each part) are allowed by name. 67a gave
+  one empty root, so every request LoRA was refused ("file model read
+  denied"). Now the runtime's own empty folder stays the first root and
+  each Library folder, as this node opens it, follows: the same paths the
+  driver gets as `imageLibraryFolders` (call 67a-C13). A profile LoRA this
+  node opens from its own copy adds that copy's folder.
+- **What a further root exposes.** Read off `model_catalog.cpp` and
+  `runtime.cpp`:
+  - *Writes:* none. sd-server writes only under its output folder
+    (`--output-dir`, else `<working directory>/output`, the binary's
+    folder here), and only for DGL scripts; a download goes into a root
+    only with `--autodl`, which Eugene never passes. A slot may no longer
+    name `--lora-model-dir`, `--hires-upscalers-dir`, `--output-dir` or
+    `--dgl-dir` (`declaration_problem`), beside the flags it already could
+    not.
+  - *Catalogue:* `GET /sdcpp/v1/model-files` lists the files in a root's
+    top-level folders named for a part kind (`checkpoints`, `vae`,
+    `text_encoders`, ... 12 names), with ids that carry the root's hash;
+    a root's `recipes/*.json` (1 MiB each at most) are read as user
+    recipes, which only a client that switches the model through
+    sd-server's own model route uses. Eugene never does, and sd-server
+    listens on loopback.
+  - *Cost:* at start, 12 listings of each root's top level (one a part
+    kind) and a walk of any folder named for a part kind. For each
+    native picture and each `/sdcpp/v1/capabilities` read (the driver
+    keeps it 30 s): one listing of each root's top level and a walk of a
+    top-level `loras` or `lora` folder. `--lora-model-dir` was refused
+    for this: one folder only, and sd-server walks all of it, every file,
+    for every picture.
+  - A Library folder the agent learns after the start is a root from the
+    next start; until then sd-server refuses its LoRAs, and the driver
+    says to start the model again.
+- **Ready means loaded.** `--eager-load` only moves the file reads ahead
+  (`load_all_params_eagerly`); the context reaches the card at the first
+  picture, and `GET /sdcpp/v1/models/status` has two states, `empty` and
+  `configured`. So after the first answer the agent makes one picture: 1
+  step, 64x64 or the smallest the model takes (`limits` and the recipe's
+  `size_multiple`), waited to its end with no time limit of its own; the
+  startup budget still flags a load that runs on. The runtime is
+  `loading` until it answers, and only then `ready` (call 67a-C14).
+  `--eager-load` stays: it moves the reads before the port opens.
+- **The warm-up keeps nothing.** It goes to sd-server's A1111-style
+  `POST /sdapi/v1/txt2img`, which runs the same generation as the native
+  job route (`generate_server_images`) and answers with the picture. The
+  native route was not used: it keeps a finished job, picture included,
+  for `--completed-ttl-seconds` (600 s), under an id made of the time and
+  a counter, so a client on the machine could find it. txt2img writes no
+  file and clears its preview at the end; the CI run checks that the
+  output folder was not made.
+- **A failed warm-up is a failed start.** The agent stops the engine
+  (`SupervisedProcess.fail_start`) and reports it `crashed` with
+  sd-server's own words (`{"error"}`, or `{"message"}`), plus what the
+  engine's output says when an exit signature matches (out of memory, a
+  missing part). It is never ready, so it is not retried by itself.
+- **The fit's constants** (`fit.py`): required = files + 1 GiB a card +
+  4 KiB a pixel, replacing 2048 bytes a pixel + 0.5 GiB. Peak less files,
+  measured: SD 1.5 1350 / 2387 MiB at 512 / 768 px; SDXL-turbo 751 /
+  2998 / 4896 MiB at 512 / 768 / 1024 px. The formula gives 2048 / 3328 /
+  5120 MiB, so it covers every point; SDXL at 768 px (330 MiB to spare)
+  and 1024 px (224 MiB) bind. SD 1.5 at 1024 px peaked lower (3813 MiB),
+  most likely tiled decoding; not modelled, so over-counted. LoRA memory
+  is not modelled: one LoRA of 135 MB added 3.7 GiB to the peak
+  (library#28).
+- **The LoRA in CI** is pbarbarant/sd-sonio
+  `pytorch_lora_weights_healthy.safetensors` (MIT, 3.4 MB, made for
+  stabilityai/sd-turbo, diffusers `lora_A`/`lora_B` names), pinned by
+  revision and sha256.
+
+Defaults built (calls in `docs/private/calls.md`): each Library folder a
+model root (67a-C13); ready only after one small picture (67a-C14).
+Nothing is deleted and no chat is kept anywhere new.
