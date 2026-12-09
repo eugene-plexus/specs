@@ -7576,7 +7576,7 @@ components:
           description: |
             For an `image` model on a local engine: what
             `x_eugene_plexus.image` takes and the loaded model's defaults
-            (row 67a-3). Absent for a cloud model, which takes none of it.
+            (row 67a-3). Null for a cloud model, which takes none of it.
             From the first local backend that lists it.
         locality:
           $ref: '#/components/schemas/ModelLocality'
