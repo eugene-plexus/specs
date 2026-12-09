@@ -1562,6 +1562,55 @@ paths:
               schema:
                 $ref: 'components/common.yaml#/components/schemas/Problem'
 
+  /v1/catalogue/companions:
+    post:
+      tags: [catalogue]
+      operationId: planCatalogueCompanions
+      summary: The parts an image model needs before a download, and where to get each.
+      description: |
+        Row 67a-2. For one image-model candidate of a hub repo, every part
+        it needs (VAE, text encoders) and an offer for each, so one click
+        downloads the whole set. The parts are the engine's recipe slots
+        when a recipe names the repo (`engines[].recipes`, linked by the
+        repo's `base_model` or its own id); with no recipe, what the
+        model's own files show (a diffusion network alone needs a VAE and a
+        text encoder). The offers for each part come in this order:
+
+        1. **library**: a file the Library already holds, the same file
+           (by name and size) as one of the offers below;
+        2. **same_repo**: a part in the model's own repo;
+        3. **publisher_repo**: a part in the publisher's repo (the card's
+           `base_model`, or the recipe's `modelUrl`);
+        4. **hub_search**: a hub search for the part's kind (the recipe's
+           words for it, and the size of the publisher's own encoder when
+           it is known), smallest that fits first.
+
+        Library files of the part's kind that match no offer are listed
+        last, never chosen by themselves. `chosen` is the first offer,
+        unless `choose` names another. A required part with no offer says
+        what to add (`need`). Nothing is checked against a list of ours:
+        the engine checks the files when it loads, and its message is
+        shown.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogueCompanionRequest'
+      responses:
+        '200':
+          description: Each part, its offers, and the downloads that fetch the chosen set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogueCompanionPlan'
+        '400':
+          description: '`files` names no file of the repo.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: 'components/common.yaml#/components/schemas/Problem'
+
   /v1/catalogue/model:
     get:
       tags: [catalogue]
@@ -4940,6 +4989,19 @@ components:
             Absent: every source's listing by `sort`.
         format:
           $ref: 'components/common.yaml#/components/schemas/ModelFormat'
+        task:
+          $ref: 'components/common.yaml#/components/schemas/ModelTask'
+          description: |
+            What the models do (row 67a-2). `image_generation` asks each hub
+            for its text-to-image and image-to-image repos (Hugging Face's
+            `pipeline_tag`), every one it has, with no list of ours: a repo
+            published today is found today. Absent: no task filter, as
+            before. A hub's `nextCursor` continues each task's listing.
+        kind:
+          $ref: '#/components/schemas/LibraryItemKind'
+          description: |
+            `lora`: LoRA repos only (the hub's `lora` tag), with `task` when
+            given. Absent or `model`: no filter.
         author:
           type: string
         sort:
@@ -5046,6 +5108,15 @@ components:
         pipelineTag:
           type: string
           description: Upstream's task label, e.g. `text-generation`.
+        task:
+          $ref: 'components/common.yaml#/components/schemas/ModelTask'
+          description: |
+            What the repo's models do, from its task label and library
+            (row 67a-2): `image_generation` for a `text-to-image` or
+            `image-to-image` repo, or a `diffusers` one. Absent: `text`.
+        kind:
+          $ref: '#/components/schemas/LibraryItemKind'
+          description: '`lora` for a repo tagged `lora`. Absent: `model`.'
         libraryName:
           type: string
         license:
@@ -5129,12 +5200,49 @@ components:
           type: number
         license:
           type: string
+        licenseName:
+          type: string
+          description: |
+            The card's own name for a licence that is not a standard one
+            (`license: other`), e.g. `flux-1-dev-non-commercial-license`.
+            Shown before a download (row 67a-2).
+        licenseLink:
+          type: string
+          description: Where the card says the licence text is, as written (a URL or a file in the repo).
         tags:
           type: array
           items:
             type: string
         pipelineTag:
           type: string
+        task:
+          $ref: 'components/common.yaml#/components/schemas/ModelTask'
+          description: |
+            What the repo's models do (row 67a-2): `image_generation` for a
+            text-to-image or image-to-image repo, a `diffusers` repo, or one
+            with a `model_index.json`. Absent: `text`. An image repo's files
+            are grouped as diffusion candidates and `companions`.
+        kind:
+          $ref: '#/components/schemas/LibraryItemKind'
+          description: '`lora` for a LoRA repo: each LoRA file is a candidate. Absent: `model`.'
+        baseModels:
+          type: array
+          items:
+            type: string
+          description: |
+            The repos the card names as `base_model`: the publisher's repo
+            a quantized or repacked model comes from. The companion plan
+            links a model to an engine's recipe by it.
+        companions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogueFile'
+          description: |
+            An image repo's parts that are not a model by themselves (row
+            67a-2): VAEs and text encoders, each with its `role` and the
+            `slot` it fills, read from its folder or its own tensors. Like
+            `projectors`, never a candidate; the companion plan offers them
+            for a model's missing parts.
         libraryName:
           type: string
         createdAt:
@@ -5252,6 +5360,19 @@ components:
             safetensors repo.
         format:
           $ref: 'components/common.yaml#/components/schemas/ModelFormat'
+        kind:
+          $ref: '#/components/schemas/LibraryItemKind'
+          description: '`lora` for a LoRA file (row 67a-2). Absent: `model`.'
+        task:
+          $ref: 'components/common.yaml#/components/schemas/ModelTask'
+          description: '`image_generation` for an image model''s weights (row 67a-2). Absent: `text`.'
+        keepFolders:
+          type: boolean
+          default: false
+          description: |
+            The files only work in the repo's own folders (a diffusers
+            folder: `unet/`, `vae/`, `text_encoder/`, each with its own
+            `config.json`). Pass it to `DownloadSpec.keepFolders`.
         files:
           type: array
           items:
@@ -5354,6 +5475,13 @@ components:
             something to check, so nothing is written unverified.
         role:
           $ref: '#/components/schemas/ModelFileRole'
+        slot:
+          type: string
+          description: |
+            For an image model's part (`role` `vae` or `text_encoder`, row
+            67a-2): the engine slot it most likely fills (`vae`, `tae`,
+            `llm`, `t5xxl`, `clip_l`, `clip_g`), from its folder or its own
+            tensors. A guess the person can override.
         draftKind:
           oneOf:
             - $ref: '#/components/schemas/DraftKind'
@@ -5369,6 +5497,254 @@ components:
             digest is present, and also which redirect shape the
             download meets — a 302 to a signed CDN URL for LFS, a 307
             to an internal path for the rest, both mandatory to follow.
+
+    CatalogueCompanionRequest:
+      type: object
+      description: '`POST /v1/catalogue/companions` (row 67a-2): one image-model candidate.'
+      required:
+        - repo
+        - files
+      properties:
+        repo:
+          type: string
+          description: The repo the candidate is in.
+        source:
+          type: string
+          description: 'The `hf_hub` source (`CatalogueSource.id`). Absent: the first enabled one.'
+        revision:
+          type: string
+          default: main
+        files:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: The candidate's `files`, the weights first, as `CatalogueCandidate.files` lists them.
+        engines:
+          type: array
+          items:
+            $ref: 'components/common.yaml#/components/schemas/EngineModelList'
+          description: |
+            The picked node's engines with their recipes
+            (`EngineModelList.recipes`). Absent or without recipes: the
+            parts are the ones the model's own files show.
+        choose:
+          type: object
+          additionalProperties:
+            type: string
+          description: |
+            The person's choice for a part, by slot id: an offer's `id`
+            from an earlier answer. A slot not named takes the first offer.
+        root:
+          type: string
+          description: 'The Library folder the model goes to (`DownloadSpec.root`). Absent: the first.'
+        subdirectory:
+          type: string
+          description: |
+            Its folder under `root` (`DownloadSpec.subdirectory`). Absent:
+            the folder the configured layout gives the model's repo. Every
+            part downloaded with it lands in the same folder, so the scan
+            pairs them.
+        vramBytes:
+          type: integer
+          minimum: 0
+          description: 'The memory to fit the set in, as `GET /v1/catalogue/model` takes it. Absent: this host''s.'
+        ramBytes:
+          type: integer
+          minimum: 0
+
+    CatalogueCompanionOrigin:
+      type: string
+      enum:
+        - library
+        - same_repo
+        - publisher_repo
+        - hub_search
+      description: |
+        Where an offer for a part comes from (row 67a-2), in the order they
+        are offered: a file already in the Library, the model's own repo,
+        the publisher's repo, a hub search.
+
+    CatalogueRecipeMatch:
+      type: string
+      enum:
+        - base_model
+        - repo
+      description: |
+        How a repo was linked to an engine's recipe: the card's
+        `base_model` is the recipe's repo, or the repo is the recipe's repo
+        itself.
+
+    CatalogueCompanionRecipe:
+      type: object
+      description: The engine recipe a candidate was linked to.
+      required:
+        - engine
+        - id
+        - matchedBy
+      properties:
+        engine:
+          $ref: 'components/common.yaml#/components/schemas/EngineKind'
+        id:
+          type: string
+        name:
+          type: string
+        repoId:
+          type: string
+        matchedBy:
+          $ref: '#/components/schemas/CatalogueRecipeMatch'
+        build:
+          type: string
+          description: The engine build the recipe was read from.
+
+    CatalogueCompanionOffer:
+      type: object
+      description: One file that can fill a part (row 67a-2).
+      required:
+        - id
+        - origin
+      properties:
+        id:
+          type: string
+          description: Stable within the plan's inputs; what `CatalogueCompanionRequest.choose` names.
+        origin:
+          $ref: '#/components/schemas/CatalogueCompanionOrigin'
+        repo:
+          type: string
+          description: The hub repo the file is in. Absent for a Library file that matched no repo.
+        source:
+          type: string
+        revision:
+          type: string
+        file:
+          $ref: '#/components/schemas/CatalogueFile'
+          description: The file in `repo`. Absent for a Library file.
+        modelId:
+          type: string
+          description: The Library item it is, for a `library` offer.
+        path:
+          type: string
+          description: 'The Library path, for a `library` offer: nothing to download.'
+        sizeBytes:
+          type: integer
+          minimum: 0
+        license:
+          type: string
+        gated:
+          $ref: '#/components/schemas/GateKind'
+        note:
+          type: string
+          description: |
+            Words for the person ("the publisher's VAE", "found by a hub
+            search for Qwen 3 4B; stable-diffusion.cpp checks it when it
+            loads").
+
+    CatalogueCompanionSlot:
+      type: object
+      description: One part of the model, and what can fill it (row 67a-2).
+      required:
+        - id
+        - kind
+      properties:
+        id:
+          type: string
+          description: The engine's slot id (`vae`, `llm`, `t5xxl`, ...).
+        label:
+          type: string
+          description: The engine's words for it ("Qwen 3 Text Encoder"), else none.
+        kind:
+          $ref: '#/components/schemas/ComponentRole'
+        required:
+          type: boolean
+          default: false
+          description: The model does not start without it, alone or with the others of `anyOf`.
+        anyOf:
+          type: array
+          items:
+            type: string
+          description: Other slot ids that fill the same need (`tae` for `vae`); one of them is enough.
+        bundled:
+          type: boolean
+          default: false
+          description: 'The model''s own file carries this part (a whole checkpoint''s VAE): nothing to add.'
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogueCompanionOffer'
+          description: Every offer, in the order of `CatalogueCompanionOrigin`.
+        chosen:
+          type: string
+          description: 'The `id` of the offer the downloads fetch or the profile names. Absent: none.'
+        need:
+          type: string
+          description: |
+            When a required part has no offer: what to add, in words
+            ("needs a Qwen 3 Text Encoder").
+
+    CatalogueLicense:
+      type: object
+      description: One repo's licence, shown before a download (row 67a-2).
+      required:
+        - repo
+      properties:
+        repo:
+          type: string
+        license:
+          type: string
+        licenseName:
+          type: string
+        licenseLink:
+          type: string
+        gated:
+          $ref: '#/components/schemas/GateKind'
+
+    CatalogueCompanionPlan:
+      type: object
+      description: |
+        `POST /v1/catalogue/companions`: each part of the model, its offers,
+        and what one click starts.
+      required:
+        - repo
+        - slots
+        - downloads
+      properties:
+        repo:
+          type: string
+        revision:
+          type: string
+        layout:
+          $ref: '#/components/schemas/ImageModelLayout'
+          description: How the candidate's files are laid out, as their names and tensors show.
+        family:
+          type: string
+          description: The family its tensors or GGUF architecture show, when they show one.
+        recipe:
+          $ref: '#/components/schemas/CatalogueCompanionRecipe'
+          description: 'The engine recipe the candidate was linked to. Absent: none.'
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogueCompanionSlot'
+          description: Every part besides the model's own weights.
+        downloads:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadSpec'
+          description: |
+            What one click starts, in order: the candidate first, then one
+            download for each other repo a chosen offer is in, each into
+            the candidate's folder so the scan pairs them. When a chosen
+            offer is a Library file elsewhere, the candidate's download
+            carries a `profile` naming it.
+        licenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogueLicense'
+          description: The licence of every repo in `downloads`, to show before the click.
+        warnings:
+          type: array
+          items:
+            type: string
 
     CatalogueRecommendation:
       type: object
@@ -5919,6 +6295,26 @@ components:
             `Runtime.modelAlias` defaults to — plainly-named files are
             the point. Rejected when `files` holds more than one entry,
             because renaming one shard of a set breaks the set.
+        keepFolders:
+          type: boolean
+          default: false
+          description: |
+            Write each file at its repo path under the destination
+            (`unet/diffusion_pytorch_model.safetensors`), not by its name
+            alone (row 67a-2). For a folder layout whose parts share names
+            (a diffusers folder: a `config.json` in every subfolder), which
+            `CatalogueCandidate.keepFolders` says. Off, two files with one
+            name are refused before a byte moves, naming both.
+        profile:
+          $ref: '#/components/schemas/ModelProfileSpec'
+          description: |
+            A profile to save for the model this download becomes, once it
+            is in the Library (row 67a-2): how an image model gets a part
+            the Library already holds in another folder
+            (`CatalogueCompanionPlan.downloads`). Saved with the same checks
+            as `POST /v1/models/{id}/profiles`; a profile of that name
+            already on the model is kept unchanged. A failure to save it is
+            the download's `message`, never a failed download.
 
     Download:
       type: object
@@ -6019,6 +6415,11 @@ components:
         message:
           type: string
           description: What the current phase is doing, for the progress dialog.
+        profile:
+          $ref: '#/components/schemas/ModelProfileSpec'
+          description: |
+            `DownloadSpec.profile`, kept until the model is in the Library
+            and the profile is saved (row 67a-2).
 
     DownloadFile:
       type: object
