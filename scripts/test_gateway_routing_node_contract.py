@@ -16,12 +16,14 @@ class GatewayRoutingNodeContractTests(unittest.TestCase):
         schemas = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))[
             "components"
         ]["schemas"]
+        # A multipart form's `x_eugene_plexus` is JSON text (row 67a-3), not
+        # an envelope: only a referenced schema can be one.
         envelopes = {
             schema["properties"]["x_eugene_plexus"]["$ref"].removeprefix(
                 "#/components/schemas/"
             )
             for schema in schemas.values()
-            if "x_eugene_plexus" in schema.get("properties", {})
+            if "$ref" in schema.get("properties", {}).get("x_eugene_plexus", {})
         }
         cls.routing_schemas = {
             name: schemas[name]
