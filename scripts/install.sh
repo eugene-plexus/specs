@@ -76,14 +76,14 @@ set -eu
 
 # --- pins -------------------------------------------------------------
 # Generated from release/manifest.json by scripts/release-inputs.py.
-PIN_AGENT=56cc84910805a97b838bee8be764ef390ab6325b
+PIN_AGENT=717988e6da714f90dbac8ef78c0e5acc8d41b666
 PIN_CONTROL=147fdea3d35543ffcd1f4867be959b3840712252
-PIN_GATEWAY=2aec66ed70637d9f22eb31216deaeddaeea88176
-PIN_DRIVER=069ab19740e39fa599db85d3aed8d18146b12f82
-PIN_LIBRARY=a051fd0a8f725fae9421f6eb8f7ad205cd7a2cbe
+PIN_GATEWAY=5e1b88425f645636332120747cea63a5aca9b79c
+PIN_DRIVER=f8bffa07d6a92105898a28a5e42ab43a8920faab
+PIN_LIBRARY=87d12a4e2af9170495f598ab5911b43e59c9cc56
 PIN_STORE=e4c51294e279eee84dd61d9a5f8ace88873e2d9b
 PIN_TOOL_DRIVER=c10d4786907a0a79a60abe7880744c817fa21b58
-PIN_UI=c0b0b3759374b5056943203430bbc0f035e11d0f   # branch `dist`, not `main`
+PIN_UI=24e5a5dffaae40245cdb9618ed348cd2d57e9836   # branch `dist`, not `main`
 
 # The job-site host (Linux system installs only; root installs and runs it,
 # see "a job site on a Linux system install" below). Not in the generated
