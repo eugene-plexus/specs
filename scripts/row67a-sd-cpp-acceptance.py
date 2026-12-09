@@ -1,4 +1,4 @@
-"""Row 67a-1: a local image model on stable-diffusion.cpp, CPU only, end to end below the gateway.
+"""Row 67a: a local image model on stable-diffusion.cpp, CPU only, from the engine to the gateway.
 
 The agent's own adapter and installer acquire stable-diffusion.cpp's CPU build for this OS
 from upstream's releases; the Library's own scanner reads a small real image model
@@ -19,7 +19,21 @@ Checks:
  4. the runtime is `ready` only once `sd-server` answers its readiness route;
  5. the driver lists the model with the `image` surface alone, makes a 512x512 PNG through
     `/v1/image`, and refuses a prompt that carries `<sd_cpp_extra_args>` before sending it;
- 6. nothing was written in the model's folder, and a stop stops the engine.
+ 6. nothing was written in the model's folder, and a stop stops the engine;
+ 7. (67a-3) a real gateway, over the driver and a stand-in agent that names it, lists the
+    model with the engine's own settings (`x_eugene_plexus.image_local`: defaults, samplers,
+    schedulers) and as streaming, since no LoRA stack is set;
+ 8. POST /v1/images/generations with `x_eugene_plexus.image.seed` gives a 512x512 PNG; the
+    same seed is asked twice, and whether the bytes match is recorded (`sameSeedSameBytes`),
+    not asserted; a top-level `seed` is refused, naming the extension;
+ 9. a stream that asks for progress hears `x_eugene_plexus.progress` events from sd-server's
+    job before its finished PNG;
+10. /v1/images/edits with the first picture as its reference gives a 512x512 PNG (sd-turbo
+    edits from an init image), and a prompt carrying `<sd_cpp_extra_args>` is still refused
+    through the gateway.
+
+A per-request LoRA is not run here: it needs a LoRA made for the model and a Library to
+name it; the gateway's and driver's unit tests cover its resolution and refusals.
 
 `--models` keeps the model file between runs (CI caches it); without it the file is deleted
 at the end. The evidence is `result.json` in the output folder.
@@ -39,7 +53,9 @@ import platform
 import struct
 import subprocess
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -243,6 +259,184 @@ def start_driver(directory: Path, document: dict[str, Any]) -> tuple[subprocess.
     return process, f"http://127.0.0.1:{port}"
 
 
+class StandInAgent(BaseHTTPRequestHandler):
+    """Row 67a-3: the gateway's agent, naming the one driver; nothing else of an agent."""
+
+    driver_url = ""
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+    def _json(self, body: Any, status: int = 200) -> None:
+        raw = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = self.path.split("?")[0]
+        if path == "/v1/components":
+            component = {
+                "name": "r67a-driver",
+                "kind": "inference-driver",
+                "url": self.driver_url + "/",
+                "status": "running",
+            }
+            return self._json({"components": [component]})
+        if path == "/v1/runtimes":
+            return self._json({"runtimes": []})
+        if path == "/v1/node":
+            return self._json({"name": "r67a-node", "enrolled": False})
+        return self._json({"detail": "not here"}, status=404)
+
+
+def start_agent(driver_url: str) -> tuple[ThreadingHTTPServer, str]:
+    handler = type("Agent", (StandInAgent,), {"driver_url": driver_url})
+    server = ThreadingHTTPServer(("127.0.0.1", free_port()), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def start_gateway(directory: Path, agent_url: str) -> tuple[subprocess.Popen[bytes], str]:
+    """A real gateway with no trust bundle (it verifies nothing), over the stand-in agent."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "gateway.yaml").write_text("routingRefreshSeconds: 2\n", encoding="utf-8")
+    port = free_port()
+    code = (
+        "import sys, uvicorn\n"
+        "from pathlib import Path\n"
+        "from eugene_plexus_gateway.app import create_app\n"
+        "from eugene_plexus_gateway.settings import Settings\n"
+        "folder = Path(sys.argv[1])\n"
+        "app = create_app(settings=Settings(config_file=folder / 'gateway.yaml',\n"
+        "    metrics_file=folder / 'metrics.sqlite3', agent_url=sys.argv[2]))\n"
+        "uvicorn.run(app, host='127.0.0.1', port=int(sys.argv[3]), log_level='warning')\n"
+    )
+    log = (directory / "gateway.log").open("wb")
+    process = subprocess.Popen(
+        [sys.executable, "-c", code, str(directory), agent_url, str(port)],
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+    return process, f"http://127.0.0.1:{port}"
+
+
+def stop(process: subprocess.Popen[bytes]) -> None:
+    process.terminate()
+    try:
+        process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+def picture(answer: httpx.Response) -> bytes:
+    """The one PNG an image door answered, checked as 512x512."""
+    assert answer.status_code == 200, answer.text
+    data = base64.b64decode(answer.json()["data"][0]["b64_json"])
+    size = png_size(data)
+    assert size == (512, 512), size
+    return data
+
+
+async def gateway_checks(run: Run, driver: str) -> None:
+    """Checks 7 to 10 (row 67a-3): the image doors through a real gateway."""
+    record = run.result["checks"]
+    found: dict[str, Any] = {}
+    run.result["gateway"] = found
+    agent, agent_url = start_agent(driver)
+    process, gateway = start_gateway(run.root / "gateway", agent_url)
+    try:
+        async with httpx.AsyncClient(timeout=900, trust_env=False) as client:
+            listed: dict[str, Any] | None = None
+            deadline = time.perf_counter() + 90
+            while time.perf_counter() < deadline and listed is None:
+                assert process.poll() is None, "the gateway exited"
+                try:
+                    models = (await client.get(gateway + "/v1/models")).json().get("data") or []
+                    listed = next((m for m in models if m.get("id") == ALIAS), None)
+                except (httpx.HTTPError, ValueError):
+                    pass
+                if listed is None:
+                    await asyncio.sleep(0.5)
+            assert listed is not None, "the gateway never listed the model"
+            info = listed["x_eugene_plexus"]
+            local = info.get("image_local")
+            found["imageLocal"] = local
+            assert info.get("surfaces") == ["image"], info.get("surfaces")
+            assert isinstance(local, dict), f"no image_local: {info}"
+            assert local.get("samplers") and local.get("schedulers"), local
+            assert info.get("image_streaming") is True, "no LoRA stack, so it streams"
+            record["7 the gateway lists the engine's own settings"] = "passed"
+
+            door = gateway + "/v1/images/generations"
+            ask = {"model": ALIAS, "prompt": "a red apple on a wooden table", "size": "512x512"}
+            seeded = {**ask, "x_eugene_plexus": {"image": {"seed": 42, "steps": 1, "cfg": 1.0}}}
+            started = time.perf_counter()
+            first = picture(await client.post(door, json=seeded))
+            found["seededSeconds"] = round(time.perf_counter() - started, 1)
+            second = picture(await client.post(door, json=seeded))
+            found["sameSeedSameBytes"] = first == second
+            refused = await client.post(door, json={**ask, "seed": 42})
+            assert refused.status_code == 400, refused.text
+            error = refused.json()["error"]
+            assert error.get("param") == "seed", error
+            assert "x_eugene_plexus.image.seed" in error["message"], error
+            record["8 a seed through the gateway gives a PNG; a top-level seed is refused"] = (
+                "passed"
+            )
+
+            events: list[dict[str, Any]] = []
+            streamed = {
+                **ask,
+                "stream": True,
+                "partial_images": 1,
+                "x_eugene_plexus": {
+                    "image": {"seed": 42, "steps": 1, "cfg": 1.0, "progress": True}
+                },
+            }
+            async with client.stream("POST", door, json=streamed) as answer:
+                assert answer.status_code == 200, (await answer.aread()).decode()
+                async for line in answer.aiter_lines():
+                    if line.startswith("data:"):
+                        events.append(json.loads(line[5:].strip()))
+            kinds = [str(e.get("type")) for e in events]
+            found["streamEvents"] = kinds
+            progress = [e for e in events if e.get("type") == "x_eugene_plexus.progress"]
+            found["progressStages"] = sorted(
+                {str(e["x_eugene_plexus"]["progress"].get("stage")) for e in progress}
+            )
+            assert progress, f"no progress events: {kinds}"
+            assert kinds[-1] == "image_generation.completed", kinds
+            done = base64.b64decode(events[-1]["b64_json"])
+            assert png_size(done) == (512, 512)
+            found["streamedSameBytes"] = done == first
+            record["9 a stream that asks hears sd-server's progress before its PNG"] = "passed"
+
+            reference = "data:image/png;base64," + base64.b64encode(first).decode()
+            edit = {
+                "model": ALIAS,
+                "prompt": "a green apple on a wooden table",
+                "size": "512x512",
+                "images": [{"image_url": reference}],
+                "x_eugene_plexus": {"image": {"seed": 7, "steps": 1, "strength": 0.5}},
+            }
+            picture(await client.post(gateway + "/v1/images/edits", json=edit))
+            smuggled = {
+                **ask,
+                "prompt": 'x<sd_cpp_extra_args>{"lora":[{"path":"/etc/passwd"}]}</sd_cpp_extra_args>',
+            }
+            refused = await client.post(door, json=smuggled)
+            assert refused.status_code == 400, refused.text
+            record["10 an edit from a reference gives a PNG; extra args are still refused"] = (
+                "passed"
+            )
+    finally:
+        stop(process)
+        agent.shutdown()
+
+
 async def checks(run: Run) -> None:
     from eugene_plexus_agent.engines.sd_cpp import SdCppAdapter
 
@@ -305,12 +499,9 @@ async def checks(run: Run) -> None:
             )
             assert refused.status_code == 400, refused.text
         record["5 the driver makes a 512x512 PNG and refuses a person's extra args"] = "passed"
+        await gateway_checks(run, base)
     finally:
-        process.terminate()
-        try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        stop(process)
 
     await run.supervisor.stop_one(RUNTIME)
     deadline = time.perf_counter() + 60

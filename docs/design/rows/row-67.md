@@ -132,3 +132,82 @@ on the 5090; recipe links (hub `base_model`) and `supported_models` wait
 for 67a-2; a model that lacks a text encoder offers every text-encoder
 part the Library lists; every companion restarts once on upgrade (its
 managed keys changed).
+
+## 9. What building found (67a-3, 2026-12-08)
+
+Read off stable-diffusion.cpp at `master-1206-baf0da0`; run in CI on the
+CPU builds only (no graphics card here).
+
+- **Two routes, and only one takes Library LoRAs.** The native route,
+  `POST /sdcpp/v1/img_gen`, is a job: it answers 202 with an id, and
+  `GET /sdcpp/v1/jobs/{id}` gives its stage, its step out of how many,
+  a preview while it samples, and the finished images; a job can be
+  cancelled. It takes the negative prompt, steps, guidance, seed,
+  sampler, scheduler, strength, an init image, reference images and a
+  mask as fields. But it opens a LoRA only by name inside
+  `--lora-model-dir`, and a runtime has no such folder (`--model-dir` is
+  an empty folder of its own, 67a-1). The OpenAI route takes absolute
+  LoRA paths in the prompt's tag, but has no progress and no previews.
+  So a request with no LoRA stack takes the native route, and one with a
+  stack (the profile's or the request's) takes the OpenAI route (call
+  67a-C9). A runtime whose profile has a stack lists no streaming.
+- **What the loaded model takes.** `GET /sdcpp/v1/capabilities` gives
+  the defaults (steps, guidance, sampler, scheduler, size, strength), the
+  sampler and scheduler names, the largest size and batch, and whether
+  this model edits from an init image, from reference images, or with a
+  mask. The driver reads it (kept 30 s) and the gateway lists it as
+  `x_eugene_plexus.image_local`; the gateway refuses a sampler or
+  scheduler the engine does not name. While sd-server is loading, the
+  driver lists what 67a-1 measured (no edits, no progress).
+- **Edits.** sd-turbo and the SD 1.x, 2.x and SDXL families edit from one
+  init image, with `strength`; models such as Flux Kontext take reference
+  images. The native route sends whichever the model takes. The OpenAI
+  edits route turns every picture into a reference image, so an edit with
+  LoRAs on an init-image model is refused with words that say why
+  (67a-C11).
+- **The tag stays ours.** The driver writes the tag's JSON on one line
+  with `<` and `>` escaped (`\u003c`, `\u003e`), so no text in it can
+  close the tag, and still refuses a prompt or negative prompt that
+  carries one. sd.cpp parses the tag with a recursive `std::regex`, whose
+  stack use grows with the match, so the tag is capped at 4096
+  characters (about 30 LoRAs). Not measured: the stack a Windows thread
+  of sd-server allows.
+- **A request's LoRAs are Library files.** The gateway asks the Library
+  for each one, by item id or by path, live, and refuses one that is not
+  an item or is not a LoRA; when the Library cannot be asked it answers
+  503 and names the cause. The driver maps the Library path to this
+  machine's path through the folder list the agent gives an image
+  companion (`imageLibraryFolders`), and refuses `..`, a link that
+  leaves the folder, another file type, and a missing file. A request's
+  stack adds to the profile's (by file) or replaces it. Every image
+  companion restarts once on the upgrade (its managed settings changed).
+- **Seed.** OpenAI's image API has no seed, so a top-level `seed` is
+  still refused, and the refusal names `x_eugene_plexus.image.seed`; -1
+  or none is a new seed each time. Whether the same seed gives the same
+  bytes on the CPU build is recorded by the acceptance as
+  `sameSeedSameBytes` (see the CI evidence below).
+- **Progress.** The gateway sends `x_eugene_plexus.progress` events only
+  to a stream that asked (`x_eugene_plexus.image.progress`), so an OpenAI
+  client never meets an event type it does not know. Workbench streams a
+  local model that reports progress, and shows the stage, the step and up
+  to two previews on the running result (67a-C12); the console's
+  playground does the same when its stream box is ticked.
+- **Settings in the apps.** Workbench's Images screen and the playground
+  show a local model's settings behind a closed disclosure, with the
+  engine's defaults as placeholders; an empty box sends nothing.
+  Per-request LoRAs are API only for now (67a-C10).
+- **CI evidence.** `scripts/row67a-sd-cpp-acceptance.py` now goes on
+  through a real gateway over the driver: the listing carries the
+  engine's settings, a seeded request and a second with the same seed
+  each give a 512x512 PNG, a top-level seed is refused, a stream that
+  asks hears progress before its PNG, an edit from the first picture
+  gives a PNG, and a prompt with the tag is still refused. A per-request
+  LoRA is not run there (it needs a LoRA made for sd-turbo); the unit
+  tests cover its resolution and refusals. Not measured: how long a
+  change of LoRA stack takes on the 5090.
+
+Defaults built (calls in `docs/private/calls.md`, 67a-C9 to C12): the
+route by LoRA stack (C9); per-request LoRAs in the API only (C10); an
+edit with LoRAs refused on an init-image model (C11); Workbench shows
+progress and previews for a local model with no switch (C12). Nothing is
+deleted and no chat is kept anywhere new.
