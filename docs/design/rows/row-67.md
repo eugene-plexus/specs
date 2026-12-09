@@ -133,6 +133,63 @@ for 67a-2; a model that lacks a text encoder offers every text-encoder
 part the Library lists; every companion restarts once on upgrade (its
 managed keys changed).
 
+## 8. What building found (67a-2, 2026-12-08)
+
+Read off the hub's model API and stable-diffusion.cpp at
+`master-1206-baf0da0`; no engine or graphics card was run.
+
+- **Search by task.** The hub takes one `pipeline_tag` a query; two in
+  one query answer nothing. The image kind asks twice (`text-to-image`,
+  `image-to-image`) and merges by the sort field, with one cursor a
+  pipeline. LoRAs are the hub's `lora` filter on the same tasks.
+  `library_name` is `diffusers` or `diffusion-single-file` for image
+  repos that carry no task.
+- **A repo's files.** A diffusers folder is one candidate that keeps its
+  folders (`keepFolders`); a GGUF repo is a candidate a quant; loose
+  safetensors are classified by their own tensors (16 header reads at
+  most). The engine's folder names (`text_encoders/`, `vae_approx/`,
+  ...) are never part of a diffusers folder: a publisher repo that holds
+  both keeps its single files as parts.
+- **The parts plan** (`POST /v1/catalogue/companions`). The recipe is
+  linked by the repo's `base_model`, which quantized repos set to the
+  publisher's repo, the repo the recipe's `model_url` names. With no
+  recipe, the publisher's `text_encoder*/config.json` says which
+  encoders the model was made with (T5, CLIP-L, CLIP-G by width, else a
+  language model). The order is the brief's: Library (same name and
+  size), the model's repo, the publisher's repo, then a hub search.
+- **The hub search for a part.** The recipe's label less the words that
+  name the kind, plus the publisher's encoder size from its bytes and
+  dtype ("Qwen 3 Text Encoder" with an 8.04 GB bf16 encoder is
+  "Qwen 3 4B"). Results within 0.8 to 1.15 times that parameter count,
+  and of the publisher's `model_type` when any are, are kept: a search
+  for "Qwen 3 4B" also returns Qwen 3.5 4B. A vision-language encoder's
+  GGUF leaves out the vision tower, hence the low bound.
+- **Downloads.** Every file of the set goes into the model's folder, so
+  67a-1's same-folder pairing finds it. A part the Library holds is named
+  on a profile the download saves when the model is in the Library; with
+  an operations token it is held to the profile route's rules (no part
+  outside the Library's folders, no environment). Two files of one job
+  that would be written under one name are refused, naming both.
+- **Recipes** come from the agent (`EngineDescriptor.recipes`), read from
+  GitHub at the installed build's tag the first time the build is seen
+  and kept beside the builds. The running engine's own list
+  (`/sdcpp/v1/recipes`) needs a loaded model, so it cannot plan a
+  download.
+- **Node copies.** A copy keeps each part and LoRA at its own name in its
+  Library folder, which is where the launch opens it (each part is
+  resolved through its own plan). Before this, a part in another Library
+  folder cancelled the whole copy.
+- **Not reachable without a licence.** A gated publisher repo (FLUX.1-dev)
+  answers no configs or headers until its licence is accepted with a
+  token, so the plan names its parts from the recipe alone and warns.
+
+Defaults built (calls in `docs/private/calls.md`, 67a-C6 to C8): a part
+found only by search is chosen, smallest of 4 bits a weight that fits
+(C6); a part the Library holds is used where it is, through a saved
+profile (C7); recipes are read from GitHub at the build's tag (C8).
+67a-C3's Choice 2 is built. Nothing is deleted and no chat is kept
+anywhere new.
+
 ## 9. What building found (67a-3, 2026-12-08)
 
 Read off stable-diffusion.cpp at `master-1206-baf0da0`; run in CI on the

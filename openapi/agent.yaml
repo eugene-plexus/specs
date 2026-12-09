@@ -9439,6 +9439,20 @@ components:
             Empty for an engine that loads whatever its requirements
             accept. The console sends it to the library's search
             (`POST /v1/catalogue/search`), which lists it as a source.
+        recipes:
+          type: array
+          items:
+            $ref: "components/common.yaml#/components/schemas/EngineRecipe"
+          description: |
+            The model recipes the installed build declares (row 67a-2):
+            stable-diffusion.cpp's built-in recipes, read from upstream's
+            source at the installed build's tag the first time the build is
+            seen, in the background, and kept beside the engine's builds.
+            Never shipped with Eugene: empty until the build's own recipes
+            are in hand, and empty when the engine is not installed or its
+            build has no tag. The console sends them with the engine's
+            `supportedModels` (`EngineModelList.recipes`), so the library
+            can name an image model's parts before a download.
         fit:
           $ref: "components/common.yaml#/components/schemas/EngineFitModel"
           description: |

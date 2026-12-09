@@ -1432,6 +1432,95 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SupportedModel"
+        recipes:
+          type: array
+          items:
+            $ref: "#/components/schemas/EngineRecipe"
+          description: |
+            The engine's recipes (`EngineDescriptor.recipes`, row 67a-2),
+            for the library's companion plan
+            (`POST /v1/catalogue/companions`). Absent: none known.
+
+    EngineRecipeSlot:
+      type: object
+      description: One part a recipe loads, as the engine declares it (row 67a-2).
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: The engine's slot id (`diffusion_model`, `vae`, `llm`, `t5xxl`, ...), the keys of `ImageSlotFiles`.
+        required:
+          type: boolean
+          default: false
+          description: The model does not start without a file in this slot.
+        label:
+          type: string
+          description: The engine's own words for the part, when it gives some ("Qwen 3 Text Encoder").
+
+    EngineRecipe:
+      type: object
+      description: |
+        One model-loading recipe an engine declares (row 67a-2):
+        stable-diffusion.cpp's built-in `examples/server/recipes/*.json`,
+        the engine's own statement of which parts a model family needs.
+        Upstream data, read from the installed build's source at its tag;
+        never a list Eugene keeps. The library uses it to name an image
+        model's missing parts before a download, and links a hub repo to it
+        by the repo's `base_model` (`repoId`).
+      required:
+        - id
+        - name
+        - slots
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: The recipe's own id (`flux1-dev`, `z-image-turbo`).
+        name:
+          type: string
+          description: Its own display name.
+        description:
+          type: string
+        modelUrl:
+          type: string
+          description: The publisher's model page the recipe names (`model_url`).
+        repoId:
+          type: string
+          description: |
+            The hub repo `modelUrl` names (`black-forest-labs/FLUX.1-dev`),
+            when it names one: the repo a quantized or repacked model names
+            as its `base_model`.
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/EngineRecipeSlot"
+        requiredAny:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+          description: |
+            Groups of slot ids of which at least one must be filled
+            (`[["vae", "tae"]]`).
+        features:
+          type: array
+          items:
+            type: string
+          description: The engine's feature names for the recipe (`ref_images` for an edit model).
+        sizeMultiple:
+          type: integer
+          minimum: 1
+          description: Width and height step, when the recipe sets one.
+        defaults:
+          type: object
+          additionalProperties: true
+          description: The recipe's generation defaults, as the engine spells them (`steps`, `cfg_scale`, ...).
+        build:
+          type: string
+          description: The engine build the recipe was read from (`master-1206-baf0da0`).
 
     EligibilityEngine:
       type: object
