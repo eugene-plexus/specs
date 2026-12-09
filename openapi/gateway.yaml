@@ -4317,6 +4317,16 @@ paths:
         carries the fields OpenAI's schema requires (OpenRouter's omit them,
         measured). OpenRouter's own `aspect_ratio`, `resolution` and `seed`
         are refused by name (P4-4); `size` reaches every backend.
+
+        **Local image engines (row 67a-3).** `x_eugene_plexus.image`
+        (`LocalImageSettings`) carries a negative prompt, steps, guidance,
+        a seed, the sampler and scheduler, and LoRAs for one request. It
+        routes only to a model whose listing has
+        `x_eugene_plexus.image_local`; a LoRA must be a Library item of
+        kind `lora`, checked here before anything is sent. With `stream:
+        true` and `progress: true` the stream also carries
+        `x_eugene_plexus.progress` events, and `partial_images` gets the
+        engine's previews.
       requestBody:
         required: true
         content:
@@ -4335,7 +4345,9 @@ paths:
                 $ref: '#/components/schemas/ImagesResponse'
             text/event-stream:
               schema:
-                $ref: '#/components/schemas/ImageStreamEvent'
+                oneOf:
+                  - $ref: '#/components/schemas/ImageStreamEvent'
+                  - $ref: '#/components/schemas/ImageProgressEvent'
         '400':
           description: |
             A field this door refuses, a model with no `image` surface, a
@@ -4394,6 +4406,12 @@ paths:
         this many reference images; **`mask` only to OpenAI's API**, which
         alone honours it (OpenRouter ignores it, measured). Stream events
         are `image_edit.partial_image` and `image_edit.completed`.
+
+        A local image engine (row 67a-3) edits where the loaded model says
+        it takes a reference image or starts from one
+        (`image_max_references`, `image_mask`), and takes
+        `x_eugene_plexus` as generations do; in the multipart form it is
+        a text field holding the JSON.
       requestBody:
         required: true
         content:
@@ -4412,7 +4430,9 @@ paths:
                 $ref: '#/components/schemas/ImagesResponse'
             text/event-stream:
               schema:
-                $ref: '#/components/schemas/ImageStreamEvent'
+                oneOf:
+                  - $ref: '#/components/schemas/ImageStreamEvent'
+                  - $ref: '#/components/schemas/ImageProgressEvent'
         '400':
           description: |
             A URL or `file_id` input, something that is not an image, a
@@ -7551,6 +7571,13 @@ components:
             For an `image` model: the most reference images some backend
             serving it takes; 0 cannot edit. Null when any backend checks
             the count itself. Added 2026-10-08.
+        image_local:
+          $ref: '#/components/schemas/LocalImageOptions'
+          description: |
+            For an `image` model on a local engine: what
+            `x_eugene_plexus.image` takes and the loaded model's defaults
+            (row 67a-3). Absent for a cloud model, which takes none of it.
+            From the first local backend that lists it.
         locality:
           $ref: '#/components/schemas/ModelLocality'
         video_durations:
@@ -8567,6 +8594,8 @@ components:
           $ref: '#/components/schemas/ImageResponseFormat'
         style:
           $ref: '#/components/schemas/ImageStyle'
+        x_eugene_plexus:
+          $ref: '#/components/schemas/ImageRequestExtension'
 
     ImageEditJsonRequest:
       type: object
@@ -8620,6 +8649,8 @@ components:
         user:
           type: string
           maxLength: 256
+        x_eugene_plexus:
+          $ref: '#/components/schemas/ImageRequestExtension'
 
     ImageRef:
       type: object
@@ -8690,6 +8721,13 @@ components:
         user:
           type: string
           maxLength: 256
+        x_eugene_plexus:
+          type: string
+          maxLength: 65536
+          description: |
+            An `ImageRequestExtension` as JSON text (row 67a-3), since a
+            multipart form has no objects. Read and checked as the JSON
+            forms' field is.
 
     ImageQuality:
       type: string
@@ -8806,6 +8844,232 @@ components:
           type: integer
         usage:
           $ref: '#/components/schemas/ImagesUsage'
+
+    ImageRequestExtension:
+      type: object
+      additionalProperties: false
+      description: |
+        Eugene's own fields on an images request (row 67a-3). OpenAI
+        clients never send it, so the plain OpenAI body works unchanged.
+      properties:
+        image:
+          $ref: '#/components/schemas/LocalImageSettings'
+
+    LocalImageSettings:
+      type: object
+      additionalProperties: false
+      description: |
+        Settings for a local image engine (stable-diffusion.cpp), for one
+        request (row 67a-3). **The request routes only to a model whose
+        listing carries `x_eugene_plexus.image_local`**; where no model in
+        the slot has it, the 400 names `x_eugene_plexus.image`. A cloud
+        backend never sees these fields, and a top-level `seed` stays
+        refused (P4-4). A field left out takes the engine's default for
+        the loaded model (its recipe, listed in
+        `image_local.defaults`); with no field set the answer is what
+        the plain OpenAI body gives.
+      properties:
+        negative_prompt:
+          type: string
+          maxLength: 32000
+          description: What the picture should not show.
+        steps:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Sampling steps.
+        cfg:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: How closely the picture follows the prompt (classifier-free guidance).
+        seed:
+          type: integer
+          minimum: -1
+          maximum: 4294967295
+          description: |
+            The same seed with the same settings gives the same picture on
+            the same engine build and machine. Left out, or -1, is a new
+            random seed for each request.
+        sampler:
+          type: string
+          pattern: '^[A-Za-z0-9_+.-]{1,48}$'
+          description: One of `image_local.samplers`, the engine's own names.
+        scheduler:
+          type: string
+          pattern: '^[A-Za-z0-9_+.-]{1,48}$'
+          description: One of `image_local.schedulers`, the engine's own names.
+        strength:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: |
+            For an edit that starts from the image: how far the result may
+            move from it, 0 none and 1 all the way.
+        loras:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/LocalImageLora'
+          description: |
+            LoRAs for this request, in order, each with its weight. Each
+            must be a Library item whose kind is `lora`: anything else is
+            refused by name before the engine is asked. `lora_mode` says
+            whether they add to the model's profile stack or replace it.
+        lora_mode:
+          $ref: '#/components/schemas/LoraStackMode'
+        progress:
+          type: boolean
+          default: false
+          description: |
+            With `stream: true`, the stream also carries
+            `x_eugene_plexus.progress` events (`ImageProgressEvent`) while
+            the engine works. Refused without `stream: true`.
+
+    LocalImageLora:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: |
+            The LoRA's Library path (`LibraryModel.path`) or its Library
+            item id (`LibraryModel.id`).
+        weight:
+          type: number
+          default: 1.0
+          minimum: -10
+          maximum: 10
+          description: 1.0 is full strength, 0 none; a negative weight is allowed.
+
+    LoraStackMode:
+      type: string
+      enum: [add, replace]
+      default: add
+      description: |
+        * `add` — the request's LoRAs come after the profile's stack.
+        * `replace` — only the request's LoRAs apply; an empty list
+          applies none.
+
+    ImageProgressEventType:
+      type: string
+      enum:
+        - x_eugene_plexus.progress
+
+    ImageProgressEvent:
+      type: object
+      required: [type, created_at, x_eugene_plexus]
+      description: |
+        One SSE event of a streamed images request that asked for
+        `x_eugene_plexus.image.progress` (row 67a-3). Not an OpenAI event:
+        its type is namespaced, so a client that does not know it skips it.
+      properties:
+        type:
+          $ref: '#/components/schemas/ImageProgressEventType'
+        created_at:
+          type: integer
+        x_eugene_plexus:
+          type: object
+          required: [progress]
+          properties:
+            progress:
+              $ref: '#/components/schemas/ImageProgress'
+
+    ImageProgress:
+      type: object
+      required: [stage]
+      description: |
+        What the engine is doing now, as stable-diffusion.cpp reports it.
+        `step` of `steps` is the current pass, not the whole job: a new
+        image in a batch, or a second pass, starts again at 0.
+      properties:
+        stage:
+          type: string
+          description: |
+            The engine's own stage name (`queued`, `waiting`, `preparing`,
+            `conditioning`, `sampling`, `vae_decode`, `encoding`, ...). A
+            client shows a name it does not know as it is.
+        step:
+          type:
+            - integer
+            - 'null'
+          description: Units done in this stage. Null when the engine does not count them.
+        steps:
+          type:
+            - integer
+            - 'null'
+          description: Units in this stage. Null when not known.
+        unit:
+          type:
+            - string
+            - 'null'
+          description: '`steps` while sampling, `images` while encoding.'
+        pass:
+          type: integer
+          minimum: 0
+          description: The sampling pass in this job, from 1; 0 before sampling starts.
+        elapsed_ms:
+          type: integer
+          minimum: 0
+          description: How long the engine has worked on this job, not counting the queue.
+        queue_position:
+          type: integer
+          minimum: 0
+          description: Jobs ahead of this one in the engine's queue.
+
+    LocalImageOptions:
+      type: object
+      description: |
+        What a local image engine takes for `x_eugene_plexus.image`, read
+        from the loaded model (row 67a-3). The engine's own lists: no list
+        of ours.
+      properties:
+        defaults:
+          $ref: '#/components/schemas/LocalImageDefaults'
+        samplers:
+          type: array
+          items:
+            type: string
+        schedulers:
+          type: array
+          items:
+            type: string
+        loras:
+          type: boolean
+          description: Whether the request may name LoRAs.
+        progress:
+          type: boolean
+          description: Whether a stream can carry progress events.
+        max_width:
+          type: integer
+        max_height:
+          type: integer
+
+    LocalImageDefaults:
+      type: object
+      description: |
+        The engine's defaults for the loaded model, from its recipe where
+        it has one. What a request that sets nothing gets.
+      properties:
+        negative_prompt:
+          type: string
+        steps:
+          type: integer
+        cfg:
+          type: number
+        sampler:
+          type: string
+        scheduler:
+          type: string
+        strength:
+          type: number
+        width:
+          type: integer
+        height:
+          type: integer
 
     VideoCreateRequest:
       type: object

@@ -813,8 +813,17 @@ paths:
         routed only to one). The response is Server-Sent Events:
 
         - `event: partial`: `data` is an `ImagePartial`, one partial render;
+        - `event: progress`: `data` is an `ImageProgress`, sent only when
+          `local.progress` asked for it (row 67a-3);
         - `event: done`: `data` is the final `ImageResponse`;
         - `event: error`: `data` is a `Problem`.
+
+        A local image engine (row 67a-3) runs the job on
+        stable-diffusion.cpp's native `/sdcpp/v1/img_gen` and polls it, so
+        its previews are the partial renders. A request with a LoRA stack
+        goes to the engine's OpenAI-shaped route instead, the only one
+        that opens a LoRA by its path: there it gives no partials and no
+        progress, only `done`.
 
         **A failure before the first event is a status code**, as for
         `/v1/generate/stream`; after it, only an `error` event. A backend
@@ -2292,9 +2301,107 @@ components:
           minimum: 0
           maximum: 3
           description: For `/v1/image/stream`, how many partial renders to ask for.
+        local:
+          $ref: '#/components/schemas/LocalImageRequest'
         requestId:
           type: string
           format: uuid
+
+    LocalImageRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Settings for a local image engine, from the gateway's
+        `x_eugene_plexus.image` (row 67a-3). Taken only by a model whose
+        listing carries `capabilities.image.local`; any other refuses it
+        (400). A field left out takes the engine's default for the loaded
+        model.
+      properties:
+        negativePrompt:
+          type: string
+          maxLength: 32000
+        steps:
+          type: integer
+          minimum: 1
+          maximum: 500
+        cfg:
+          type: number
+          minimum: 0
+          maximum: 100
+        seed:
+          type: integer
+          minimum: -1
+          maximum: 4294967295
+          description: Left out, or -1, is a new random seed.
+        sampler:
+          type: string
+          pattern: '^[A-Za-z0-9_+.-]{1,48}$'
+        scheduler:
+          type: string
+          pattern: '^[A-Za-z0-9_+.-]{1,48}$'
+        strength:
+          type: number
+          minimum: 0
+          maximum: 1
+        loras:
+          type: array
+          maxItems: 32
+          items:
+            $ref: 'components/common.yaml#/components/schemas/LoraStackEntry'
+          description: |
+            Library paths, as the Library spells them; the gateway has
+            checked each is a Library item of kind `lora`. This driver
+            opens each through the node's own spelling of the Library
+            folder it lies in (`imageLibraryFolders`, set by the agent)
+            and refuses one that lies in none, or that is not a
+            `.safetensors`, `.sft` or `.gguf` file there.
+        loraMode:
+          $ref: '#/components/schemas/LoraStackMode'
+        progress:
+          type: boolean
+          default: false
+          description: On `/v1/image/stream`, also send `progress` events.
+
+    LoraStackMode:
+      type: string
+      enum: [add, replace]
+      default: add
+      description: |
+        * `add` — the request's LoRAs come after the runtime's stack.
+        * `replace` — only the request's LoRAs apply.
+
+    ImageProgress:
+      type: object
+      additionalProperties: false
+      required: [stage]
+      description: |
+        A `progress` event on `/v1/image/stream` (row 67a-3): the engine's
+        own job progress, as stable-diffusion.cpp reports it.
+      properties:
+        stage:
+          type: string
+          maxLength: 64
+        step:
+          type:
+            - integer
+            - 'null'
+        steps:
+          type:
+            - integer
+            - 'null'
+        unit:
+          type:
+            - string
+            - 'null'
+        pass:
+          type: integer
+          minimum: 0
+        elapsedMs:
+          type: integer
+          minimum: 0
+        queuePosition:
+          type: integer
+          minimum: 0
 
     ImageData:
       type: object
@@ -3816,6 +3923,63 @@ components:
             multiples of this many pixels (row 67a: stable-diffusion.cpp
             takes multiples of 8, or the model's own larger step). Null or
             absent: the backend checks the size itself.
+        local:
+          $ref: '#/components/schemas/LocalImageCapabilities'
+          description: |
+            Present only for a local image engine (row 67a-3): it takes
+            `ImageRequest.local`. Absent everywhere else, which refuses it.
+
+    LocalImageCapabilities:
+      type: object
+      additionalProperties: false
+      description: |
+        What a local image engine takes in `ImageRequest.local`, read from
+        the engine for the loaded model (stable-diffusion.cpp's
+        `GET /sdcpp/v1/capabilities`): its own sampler and scheduler names
+        and its recipe's defaults. No list of ours.
+      properties:
+        defaults:
+          $ref: '#/components/schemas/LocalImageDefaults'
+        samplers:
+          type: array
+          items:
+            type: string
+        schedulers:
+          type: array
+          items:
+            type: string
+        loras:
+          type: boolean
+          description: Whether `ImageRequest.local.loras` is taken.
+        progress:
+          type: boolean
+          description: Whether `/v1/image/stream` can send `progress` events.
+        maxWidth:
+          type: integer
+        maxHeight:
+          type: integer
+
+    LocalImageDefaults:
+      type: object
+      additionalProperties: false
+      description: The engine's defaults for the loaded model, from its recipe where it has one.
+      properties:
+        negativePrompt:
+          type: string
+        steps:
+          type: integer
+        cfg:
+          type: number
+        sampler:
+          type: string
+        scheduler:
+          type: string
+        strength:
+          type: number
+        width:
+          type: integer
+        height:
+          type: integer
 
     DriverInfo:
       type: object
