@@ -8972,11 +8972,14 @@ components:
         created_at:
           type: integer
         x_eugene_plexus:
-          type: object
-          required: [progress]
-          properties:
-            progress:
-              $ref: '#/components/schemas/ImageProgress'
+          $ref: '#/components/schemas/ImageProgressExtension'
+
+    ImageProgressExtension:
+      type: object
+      required: [progress]
+      properties:
+        progress:
+          $ref: '#/components/schemas/ImageProgress'
 
     ImageProgress:
       type: object
