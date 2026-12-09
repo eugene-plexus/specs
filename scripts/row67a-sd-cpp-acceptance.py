@@ -519,8 +519,8 @@ async def gateway_checks(run: Run, driver: str) -> None:
             found["loraSeconds"] = round(time.perf_counter() - started, 1)
             found["loraSameBytesAsWithout"] = made == first
             found["lora"] = {"url": LORA_URL, "sha256": LORA_SHA256, "path": str(run.lora)}
-            process = run.supervisor._processes.get(RUNTIME)
-            tail = getattr(process, "output_tail", "") or ""
+            engine = run.supervisor._processes.get(RUNTIME)
+            tail = getattr(engine, "output_tail", "") or ""
             found["loraEngineLines"] = [
                 line.strip() for line in tail.splitlines() if "lora" in line.lower()
             ][-12:]
