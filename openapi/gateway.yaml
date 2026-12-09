@@ -9010,7 +9010,7 @@ components:
             - string
             - 'null'
           description: '`steps` while sampling, `images` while encoding.'
-        pass:
+        sampling_pass:
           type: integer
           minimum: 0
           description: The sampling pass in this job, from 1; 0 before sampling starts.

@@ -2393,9 +2393,10 @@ components:
           type:
             - string
             - 'null'
-        pass:
+        samplingPass:
           type: integer
           minimum: 0
+          description: sd.cpp's `pass`, from 1; 0 before sampling starts.
         elapsedMs:
           type: integer
           minimum: 0
