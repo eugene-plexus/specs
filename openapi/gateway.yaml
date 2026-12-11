@@ -1371,6 +1371,407 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GeminiErrorResponse'
+  /v1beta/files:
+    get:
+      tags: [files]
+      operationId: listGeminiFilesBeta
+      summary: The caller's own Gemini files (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        The same store files as `GET /v1/files`, in Gemini's File shape. A file made through
+        OpenAI's or Anthropic's door is listed here too, and one made here is listed there. A
+        cached content (which is also a store file, hidden from every Files listing) is never
+        listed. `pageSize` is 1 to 100 (default 10); `nextPageToken` is omitted on the last page.
+        **`GET /v1/files` answers in this shape when the request carries `x-goog-api-key` or
+        `?key=`**: google-genai 3.x defaults to `/v1`, not `/v1beta`.
+      parameters:
+      - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+      - {name: pageToken, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: "One page of the caller's files."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiFileList'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /v1beta/files/{file_id}:
+    parameters:
+    - {name: file_id, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      tags: [files]
+      operationId: retrieveGeminiFileBeta
+      summary: One of the caller's files in Gemini's shape (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        `name` is `files/<id>`, the store's own id. **Another owner's file reads as one that does
+        not exist** (404 NOT_FOUND). `GET /v1/files/{file_id}` with `x-goog-api-key` answers the same.
+      responses:
+        '200':
+          description: "The file."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiFile'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    delete:
+      tags: [files]
+      operationId: deleteGeminiFileBeta
+      summary: Delete one of the caller's files, for good (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      responses:
+        '200':
+          description: "Deleted; the body is empty, as Gemini's is."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiEmpty'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /upload/v1beta/files:
+    post:
+      tags: [files]
+      operationId: uploadGeminiFileBeta
+      summary: Gemini's resumable file upload (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        The protocol `google-genai` and Gemini's REST examples use. **`X-Goog-Upload-Command:
+        start`** (with `X-Goog-Upload-Protocol: resumable`, `X-Goog-Upload-Header-Content-Length`
+        and `-Content-Type`, and a JSON body `{"file": {"displayName": ...}}` in either
+        spelling) opens an upload in the store and answers with `X-Goog-Upload-URL`: an absolute
+        address on this gateway's own host, `?upload_id=...&upload_protocol=resumable`. **That
+        address is the credential for every later chunk**: the SDK sends no key with a chunk, so
+        the upload id (the store's own 96-bit id, with the owner it was made for) is the capability,
+        as it is at Google. The chunks (`upload`, then `upload, finalize`) are joined by the store and
+        answer with `X-Goog-Upload-Status: final` and `{"file": File}`. A file kept so ends after 48
+        hours (`expirationTime`). **A `file.name` chosen by the caller is refused**: Eugene names the
+        file. The `multipart` protocol, `query` and an empty file are refused naming the field.
+        Chunks are at most 16 MiB; the file is as large as the owner's quota allows.
+        `/upload/v1/files` is the same door.
+      parameters:
+      - {name: upload_id, in: query, required: false, schema: {type: string}}
+      - {name: upload_protocol, in: query, required: false, schema: {type: string, enum: [resumable]}}
+      - {name: X-Goog-Upload-Protocol, in: header, required: false, schema: {type: string, enum: [resumable]}}
+      - {name: X-Goog-Upload-Command, in: header, required: true, schema: {type: string}}
+      - {name: X-Goog-Upload-Header-Content-Length, in: header, required: false, schema: {type: integer}}
+      - {name: X-Goog-Upload-Header-Content-Type, in: header, required: false, schema: {type: string}}
+      - {name: X-Goog-Upload-File-Name, in: header, required: false, schema: {type: string}}
+      - {name: X-Goog-Upload-Offset, in: header, required: false, schema: {type: integer}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeminiFileUploadStart'}
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: "The upload is open (`X-Goog-Upload-Status: active`, `X-Goog-Upload-URL`), or finished (`final`, with the File)."
+          headers:
+            X-Goog-Upload-Status: {schema: {type: string, enum: [active, final, cancelled]}}
+            X-Goog-Upload-URL: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiFileUploadResult'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '413': {$ref: '#/components/responses/GeminiTooLarge'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /upload/v1/files:
+    post:
+      tags: [files]
+      operationId: uploadGeminiFileV1
+      summary: Gemini's resumable file upload on the v1 path (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        The same door as `/upload/v1beta/files`; google-genai 3.x sends this path.
+      parameters:
+      - {name: upload_id, in: query, required: false, schema: {type: string}}
+      - {name: upload_protocol, in: query, required: false, schema: {type: string, enum: [resumable]}}
+      - {name: X-Goog-Upload-Protocol, in: header, required: false, schema: {type: string, enum: [resumable]}}
+      - {name: X-Goog-Upload-Command, in: header, required: true, schema: {type: string}}
+      - {name: X-Goog-Upload-Header-Content-Length, in: header, required: false, schema: {type: integer}}
+      - {name: X-Goog-Upload-Header-Content-Type, in: header, required: false, schema: {type: string}}
+      - {name: X-Goog-Upload-File-Name, in: header, required: false, schema: {type: string}}
+      - {name: X-Goog-Upload-Offset, in: header, required: false, schema: {type: integer}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeminiFileUploadStart'}
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: "As `/upload/v1beta/files`."
+          headers:
+            X-Goog-Upload-Status: {schema: {type: string, enum: [active, final, cancelled]}}
+            X-Goog-Upload-URL: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiFileUploadResult'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '413': {$ref: '#/components/responses/GeminiTooLarge'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /v1beta/cachedContents:
+    post:
+      tags: [files]
+      operationId: createGeminiCachedContentBeta
+      summary: Keep a cached content (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        A cached content is **a store file the caller owns**: its JSON is the file's bytes and its
+        `ttl` is the file's end (default one hour; at most 30 days, the store's limit). Nothing is
+        kept in the gateway. `fileData` parts are read from the caller's own files when the cache
+        is made, and carried inline, so deleting the file later does not empty the cache. A cache
+        is hidden from every Files listing and from `GET /v1beta/files`. `/v1/cachedContents` is the
+        same door (google-genai 3.x sends `/v1`). `usageMetadata.totalTokenCount` is left out: no
+        model has counted the cache.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeminiCreateCachedContentRequest'}
+      responses:
+        '200':
+          description: "The cached content."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContent'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '413': {$ref: '#/components/responses/GeminiTooLarge'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    get:
+      tags: [files]
+      operationId: listGeminiCachedContentsBeta
+      summary: The caller's cached contents (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      parameters:
+      - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 1000}}
+      - {name: pageToken, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: "One page."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContentList'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /v1beta/cachedContents/{cache_id}:
+    parameters:
+    - {name: cache_id, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      tags: [files]
+      operationId: retrieveGeminiCachedContentBeta
+      summary: One cached content (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      responses:
+        '200':
+          description: "The cached content."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContent'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    patch:
+      tags: [files]
+      operationId: updateGeminiCachedContentBeta
+      summary: Change a cached content's life (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        `ttl` or `expireTime`, one of them: it sets the store file's end, so the cache keeps its
+        name. Nothing else of a cache can change, as at Gemini. A bound past 30 days is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeminiUpdateCachedContentRequest'}
+      responses:
+        '200':
+          description: "The cached content."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContent'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    delete:
+      tags: [files]
+      operationId: deleteGeminiCachedContentBeta
+      summary: Delete a cached content (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      responses:
+        '200':
+          description: "Deleted; the body is empty."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiEmpty'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /v1/cachedContents:
+    post:
+      tags: [files]
+      operationId: createGeminiCachedContentV1
+      summary: Keep a cached content (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        A cached content is **a store file the caller owns**: its JSON is the file's bytes and its
+        `ttl` is the file's end (default one hour; at most 30 days, the store's limit). Nothing is
+        kept in the gateway. `fileData` parts are read from the caller's own files when the cache
+        is made, and carried inline, so deleting the file later does not empty the cache. A cache
+        is hidden from every Files listing and from `GET /v1beta/files`. `/v1/cachedContents` is the
+        same door (google-genai 3.x sends `/v1`). `usageMetadata.totalTokenCount` is left out: no
+        model has counted the cache.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeminiCreateCachedContentRequest'}
+      responses:
+        '200':
+          description: "The cached content."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContent'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '413': {$ref: '#/components/responses/GeminiTooLarge'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    get:
+      tags: [files]
+      operationId: listGeminiCachedContentsV1
+      summary: The caller's cached contents (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      parameters:
+      - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 1000}}
+      - {name: pageToken, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: "One page."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContentList'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '403': {$ref: '#/components/responses/GeminiForbidden'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+  /v1/cachedContents/{cache_id}:
+    parameters:
+    - {name: cache_id, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      tags: [files]
+      operationId: retrieveGeminiCachedContentV1
+      summary: One cached content (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      responses:
+        '200':
+          description: "The cached content."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContent'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    patch:
+      tags: [files]
+      operationId: updateGeminiCachedContentV1
+      summary: Change a cached content's life (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      description: |
+        `ttl` or `expireTime`, one of them: it sets the store file's end, so the cache keeps its
+        name. Nothing else of a cache can change, as at Gemini. A bound past 30 days is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeminiUpdateCachedContentRequest'}
+      responses:
+        '200':
+          description: "The cached content."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiCachedContent'}
+        '400': {$ref: '#/components/responses/GeminiBadRequest'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
+    delete:
+      tags: [files]
+      operationId: deleteGeminiCachedContentV1
+      summary: Delete a cached content (row 78).
+      security:
+      - bearerAuth: []
+      - geminiApiKeyAuth: []
+      - geminiQueryKeyAuth: []
+      responses:
+        '200':
+          description: "Deleted; the body is empty."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeminiEmpty'}
+        '401': {$ref: '#/components/responses/GeminiUnauthorized'}
+        '404': {$ref: '#/components/responses/GeminiNotFound'}
+        '503': {$ref: '#/components/responses/GeminiUnavailable'}
   /v1beta/models:
     get:
       tags:
@@ -4773,11 +5174,15 @@ paths:
       summary: The caller's own files.
       security:
         - bearerAuth: []
+        - geminiApiKeyAuth: []
+        - geminiQueryKeyAuth: []
       description: |
         OpenAI's `purpose`, `limit` (1 to 10,000), `order` and `after`;
         with `anthropic-version`, Anthropic's `limit` (1 to 1,000, default
         20), `after_id` and `before_id`. Another owner's files are never
-        listed.
+        listed. **With `x-goog-api-key` or `?key=` the answer is Gemini's**
+        (`GeminiFileList`, `pageSize` and `pageToken`; row 78): google-genai 3.x
+        sends its Files calls to `/v1/files`. A cached content is never listed here.
       parameters:
         - name: purpose
           in: query
@@ -4805,6 +5210,14 @@ paths:
           in: query
           required: false
           schema: {type: string}
+        - name: pageSize
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100}
+        - name: pageToken
+          in: query
+          required: false
+          schema: {type: string}
       responses:
         '200':
           description: One page of the caller's files.
@@ -4814,6 +5227,7 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/OpenAIFileList'
                   - $ref: '#/components/schemas/AnthropicFileList'
+                  - $ref: '#/components/schemas/GeminiFileList'
         '401':
           description: No usable credential.
           content:
@@ -4837,10 +5251,13 @@ paths:
       summary: One of the caller's files.
       security:
         - bearerAuth: []
+        - geminiApiKeyAuth: []
+        - geminiQueryKeyAuth: []
       description: |
         **Another owner's file reads as one that does not exist**: the
         same 404 and the same message, so a caller learns nothing of what
-        others keep.
+        others keep. With `x-goog-api-key` or `?key=` the answer is Gemini's
+        `GeminiFile` (row 78).
       responses:
         '200':
           description: The file.
@@ -4850,6 +5267,7 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/OpenAIFile'
                   - $ref: '#/components/schemas/AnthropicFileMetadata'
+                  - $ref: '#/components/schemas/GeminiFile'
         '404':
           description: No such file for this caller.
           content:
@@ -4866,6 +5284,8 @@ paths:
       summary: Delete one of the caller's files, for good.
       security:
         - bearerAuth: []
+        - geminiApiKeyAuth: []
+        - geminiQueryKeyAuth: []
       responses:
         '200':
           description: Deleted.
@@ -4875,6 +5295,7 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/OpenAIFileDeleted'
                   - $ref: '#/components/schemas/AnthropicFileDeleted'
+                  - $ref: '#/components/schemas/GeminiEmpty'
         '404':
           description: No such file for this caller.
           content:
@@ -6370,6 +6791,38 @@ components:
       schema:
         $ref: '#/components/schemas/QueueBand'
 
+  responses:
+    GeminiBadRequest:
+      description: Invalid request; the message names the field and the observed cause.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeminiErrorResponse'}
+    GeminiUnauthorized:
+      description: No usable credential.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeminiErrorResponse'}
+    GeminiForbidden:
+      description: The owner turned files off in Settings, or the key may not do this.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeminiErrorResponse'}
+    GeminiNotFound:
+      description: No such file, cache or upload for this caller (another owner's reads the same).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeminiErrorResponse'}
+    GeminiTooLarge:
+      description: Over the chunk limit (16 MiB) or the owner's quota; the message says the numbers.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeminiErrorResponse'}
+    GeminiUnavailable:
+      description: The store is not answering; the message names the cause.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeminiErrorResponse'}
+
   securitySchemes:
     geminiApiKeyAuth:
       type: apiKey
@@ -6502,6 +6955,14 @@ components:
               $ref: '#/components/schemas/GeminiFunctionCallingConfig'
         generationConfig:
           $ref: '#/components/schemas/GeminiGenerationConfig'
+        cachedContent:
+          type: string
+          description: |-
+            `cachedContents/<id>`, one of the caller's own (row 78). Its `contents` come first, then
+            the request's. Its `systemInstruction`, `tools` and `toolConfig` are used, and the
+            request may not set one the cache has (400, as at Gemini). A cache made for another
+            model is a 400; another owner's is a 404. `usageMetadata.cachedContentTokenCount` is
+            reported only when the engine reports cached prompt tokens.
         safetySettings:
           type: array
           items:
@@ -6543,15 +7004,21 @@ components:
           type: string
         inlineData:
           type: object
+          description: |-
+            `mimeType` or, as google-genai 3.x spells it, `mime_type` (row 78: the SDK's bytes parts
+            were refused before); both is a 400 unless equal.
           required:
-          - mimeType
           - data
           properties:
             mimeType:
               type: string
+            mime_type:
+              type: string
             data:
               type: string
               contentEncoding: base64
+        fileData:
+          $ref: '#/components/schemas/GeminiFileData'
         functionCall:
           type: object
           required:
@@ -6950,6 +7417,128 @@ components:
             minLength: 1
           minItems: 1
           maxItems: 1
+    GeminiEmpty:
+      type: object
+      description: The empty object Gemini answers a delete with.
+      additionalProperties: false
+    GeminiFile:
+      type: object
+      description: |-
+        Gemini's File resource over a store file (row 78). `name` is `files/<store id>`; `uri` is an
+        absolute address on this gateway (`/v1beta/files/<id>` or `/v1/files/<id>`, as the request
+        came), which `fileData.fileUri` reads back for the same owner only. `sizeBytes` is a
+        string, as Gemini's int64 is. `expirationTime` is the file's end, and is left out when
+        the file has none (a file made through OpenAI's door is kept until deleted); a file made
+        here ends 48 hours after it was made. `state` is always ACTIVE: the store has the bytes
+        before it answers.
+      required: [name, mimeType, sizeBytes, createTime, updateTime, uri, state, source]
+      properties:
+        name: {type: string}
+        displayName: {type: string}
+        mimeType: {type: string}
+        sizeBytes: {type: string}
+        createTime: {type: string, format: date-time}
+        updateTime: {type: string, format: date-time}
+        expirationTime: {type: string, format: date-time}
+        sha256Hash: {type: string, description: 'Base64 of the hex digest, as Gemini reports it.'}
+        uri: {type: string}
+        state: {type: string, enum: [ACTIVE]}
+        source: {type: string, enum: [UPLOADED]}
+    GeminiFileList:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/GeminiFile'}
+        nextPageToken:
+          type: string
+          description: Omitted on the last page.
+    GeminiFileUploadStart:
+      type: object
+      description: |-
+        The JSON body of an upload's `start`. Both spellings are read: `displayName` and
+        `display_name` (google-genai 3.x), `mimeType` and `mime_type`, `sizeBytes` and
+        `size_bytes`. The headers `X-Goog-Upload-Header-Content-Length` and `-Content-Type` win.
+      properties:
+        file:
+          type: object
+          properties:
+            name: {type: string, description: 'Refused when set: Eugene names the file.'}
+            displayName: {type: string}
+            display_name: {type: string}
+            mimeType: {type: string}
+            mime_type: {type: string}
+            sizeBytes: {type: string}
+            size_bytes: {type: integer}
+    GeminiFileUploadResult:
+      type: object
+      description: '`{}` while the upload is open; `{"file": File}` after `upload, finalize`.'
+      properties:
+        file: {$ref: '#/components/schemas/GeminiFile'}
+    GeminiFileData:
+      type: object
+      description: |-
+        A reference to one of the caller's own files (row 78). The last `files/<id>` in `fileUri`
+        names it (an absolute address, as `File.uri` gives, or `files/<id>`); the host is not
+        checked. The file is read from the store and carried inline, as `file_id` is on the other
+        doors: a PDF as a PDF, an image as an image, UTF-8 text as text. **Another owner's file is a
+        404**, as a file that does not exist. An address that is not one of this gateway's files
+        is a 400. google-genai sends `file_uri` and `mime_type`; both spellings are read.
+      properties:
+        fileUri: {type: string}
+        file_uri: {type: string}
+        mimeType: {type: string}
+        mime_type: {type: string}
+    GeminiCachedContent:
+      type: object
+      description: |-
+        Gemini's CachedContent over a store file (row 78). `name` is `cachedContents/<store file
+        id>`. `expireTime` is the file's end. `updateTime` and `usageMetadata` are left out: the
+        store does not record when a life was last changed, and no model counted the cache.
+      required: [name, model, createTime, expireTime]
+      properties:
+        name: {type: string}
+        displayName: {type: string}
+        model: {type: string}
+        createTime: {type: string, format: date-time}
+        expireTime: {type: string, format: date-time}
+    GeminiCachedContentList:
+      type: object
+      required: [cachedContents]
+      properties:
+        cachedContents:
+          type: array
+          items: {$ref: '#/components/schemas/GeminiCachedContent'}
+        nextPageToken: {type: string}
+    GeminiCreateCachedContentRequest:
+      type: object
+      description: |-
+        `model`, then at least one of `contents`, `systemInstruction` and `tools`; `ttl` ("300s") or
+        `expireTime` (RFC 3339), one of them, default one hour. A use of the cache names the same
+        model as `model` resolves to, or is refused.
+      required: [model]
+      properties:
+        model: {type: string}
+        displayName: {type: string, maxLength: 128}
+        contents:
+          type: array
+          items: {$ref: '#/components/schemas/GeminiContent'}
+        systemInstruction: {$ref: '#/components/schemas/GeminiContent'}
+        tools:
+          type: array
+          items: {$ref: '#/components/schemas/GeminiTool'}
+        toolConfig:
+          type: object
+          properties:
+            functionCallingConfig: {$ref: '#/components/schemas/GeminiFunctionCallingConfig'}
+        ttl: {type: string, pattern: '^[0-9]+(\.[0-9]+)?s$'}
+        expireTime: {type: string, format: date-time}
+    GeminiUpdateCachedContentRequest:
+      type: object
+      properties:
+        ttl: {type: string, pattern: '^[0-9]+(\.[0-9]+)?s$'}
+        expireTime: {type: string, format: date-time}
     GeminiErrorResponse:
       type: object
       required:
