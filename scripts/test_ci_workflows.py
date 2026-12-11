@@ -32,6 +32,11 @@ PINNED_STEPS = {
     "row67a-sd-cpp-acceptance.py": (EVERY, "both"),
     "Keep row 67a evidence": ("always", "both"),
     "di7-same-answer-acceptance.py": (EVERY, "linux"),
+    # Row 78: the real Gemini CLI and SDK against the Gemini door, on a real CPU engine.
+    "Keep the row 78 model between runs": (EVERY, "linux"),
+    "Node for the Gemini CLI (row 78)": (EVERY, "linux"),
+    "row78-gemini-cli-acceptance.py": (EVERY, "linux"),
+    "Keep row 78 evidence": ("always", "linux"),
     # Row 12 (2026-11-15): Prometheus /metrics, a scrape key and an OTLP export.
     "row12-metrics-acceptance.py": (EVERY, "linux"),
     "Keep row 20 CPU evidence": ("always", "linux"),
