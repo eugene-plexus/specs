@@ -950,6 +950,49 @@ components:
             How strongly it applies, as the engine takes it: 1.0 is full
             strength, 0 is none, and a negative weight is allowed.
 
+    AdapterEntry:
+      type: object
+      description: |
+        One LoRA adapter a language model's runtime holds beside its base
+        (row 61). Unlike an image model's LoRA stack (`LoraStackEntry`),
+        an adapter is not applied to every request: the engine loads it
+        and applies it only to a request for `<model alias>:<name>`. A
+        request for the model's own alias gets the base model alone. The
+        same shape on a profile (`ModelProfileSpec.adapters`) and a
+        runtime (`RuntimeSpec.adapters`), so composing one into the other
+        is a copy.
+      required:
+        - name
+        - path
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+          description: |
+            What a client adds to the model's alias to ask for this
+            adapter: `<alias>:<name>` on `GET /v1/models`. Unique within
+            one profile or runtime. No `:` or `/`, so the joined id reads
+            one way.
+        path:
+          type: string
+          minLength: 1
+          description: |
+            The adapter, as the library spells it (`LibraryModel.path` of
+            an item whose `kind` is `lora` and whose `lora.task` is
+            `text`): a GGUF adapter file for llama.cpp, an adapter folder
+            (`adapter_config.json`) for vLLM. A node resolves it to its
+            own spelling at every spawn.
+        rank:
+          type: integer
+          minimum: 1
+          description: |
+            The adapter's rank, as the library read it
+            (`LoraDetail.rank`). vLLM must be told the largest rank it
+            will load (`--max-lora-rank`); llama.cpp reads it from the
+            file and ignores this.
+
     ModelRequirement:
       type: object
       description: |

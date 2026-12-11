@@ -10075,8 +10075,66 @@ components:
             node's spelling at every spawn and handed to the companion
             driver, which sends them with each request. Changing them
             restarts nothing in the engine: they apply per request.
+        adapters:
+          type: array
+          items:
+            $ref: "components/common.yaml#/components/schemas/AdapterEntry"
+          description: |
+            `llama_cpp` and `vllm` only (row 61): LoRA adapters loaded
+            beside the model, each applied only to a request for
+            `<modelAlias>:<name>`; a request for the alias alone gets the
+            base. Resolved to this node's spelling at every spawn, as
+            `modelPath` is.
+
+            * llama.cpp: `--lora <path>` for each, in order, and
+              `--lora-init-without-apply`, so every adapter starts at
+              scale 0 and the companion driver applies one per request
+              (`lora: [{id, scale: 1}]`, by the id `/lora-adapters`
+              gives it).
+            * vLLM: `--enable-lora`, `--lora-modules <name>=<path>` for
+              each, `--max-loras` the count and `--max-lora-rank` the
+              largest `rank` given; the companion sends the adapter's
+              name as `model`.
+
+            Refused at declaration on any other engine, or with two
+            entries of one name. The companion driver lists each adapter
+            the engine holds as its own model, so the gateway routes a
+            request for it only to runtimes that hold it. Changing them
+            restarts the engine.
         profile:
           $ref: "#/components/schemas/RuntimeProfile"
+
+    RuntimeAdapter:
+      type: object
+      description: |
+        One declared LoRA adapter of a runtime (`AdapterEntry`), with
+        what the running engine reports of it (row 61). Read back when
+        the runtime becomes ready: `GET /lora-adapters` on llama-server,
+        `GET /v1/models` on vLLM.
+      required:
+        - name
+        - path
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+        rank:
+          type: integer
+        loaded:
+          type: boolean
+          readOnly: true
+          description: |
+            True when the running engine lists this adapter; false when it
+            runs without it. Absent when no process runs, or the engine
+            could not be asked.
+        engineId:
+          type: integer
+          readOnly: true
+          description: |
+            llama-server's id for the adapter (its index in
+            `/lora-adapters`), which a request names to apply it. Absent
+            for vLLM, which takes the adapter's name.
 
     RuntimeProfile:
       type: object
@@ -10282,6 +10340,13 @@ components:
           type: array
           items:
             $ref: "components/common.yaml#/components/schemas/LoraStackEntry"
+        adapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuntimeAdapter"
+          description: |
+            As declared (`RuntimeSpec.adapters`), each with what the
+            running engine reports of it (row 61).
         profile:
           $ref: "#/components/schemas/RuntimeProfile"
         driver:
