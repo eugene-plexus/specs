@@ -5,9 +5,9 @@
   "components": {
     "agent": "cf06b014df52a570ad163459841bf8ec6b560809",
     "control": "147fdea3d35543ffcd1f4867be959b3840712252",
-    "gateway": "8d2809bfef950f10ca14d7a482e1fa122eac5dbc",
+    "gateway": "2d709ac536b7314d105586a6e857fa995b42ec53",
     "library": "7aa6ccafa60139384ad5ba7294f35f1ae4225e6e",
-    "store": "e4c51294e279eee84dd61d9a5f8ace88873e2d9b",
+    "store": "23f8106c4a70185d34c884162da4d5c7fccefe83",
     "tool-driver": "c10d4786907a0a79a60abe7880744c817fa21b58",
     "ui": "7bab1172a65da294af5a0e99abe4f85934852f15",
     "inference-driver": "78113edbe8be2076d5462e1d9e194689d72d2304"
