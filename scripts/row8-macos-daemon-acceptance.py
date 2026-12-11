@@ -691,6 +691,48 @@ def phase_trust(ctx: dict) -> None:
          timeout=60)
 
 
+#: Check 9's limit is a test budget, not a promise. Every passing run on record
+#: (79 runs, specs#153) took 5.0 to 10.7 s from the answer to the new listener.
+RESTART_WITHIN_SECONDS = 30
+AGENT_LOG = PREFIX / "logs" / "agent.log"
+
+
+def restart_trail(log: str, mark: int, limit: int = 40) -> list[str]:
+    """What the agent said since `mark`, without its health-poll chatter.
+
+    The run keeps only the last 60 KB of the agent's log, and the poll lines
+    push the minute of a restart out of it (specs#153).
+    """
+    lines = [
+        line[:300]
+        for line in log[mark:].splitlines()
+        if line.strip() and "httpx: HTTP Request" not in line and '"GET /' not in line
+    ]
+    return lines[-limit:]
+
+
+def session_token(login: object, fallback: str) -> str:
+    """The token of a sign-in answer, or `fallback` when the answer was an error."""
+    token = login.get("sessionToken") if isinstance(login, dict) else None
+    return token if isinstance(token, str) and token else fallback
+
+
+def restart_diagnosis(old_pid: int | None, log_mark: int) -> dict:
+    """What a restart that gave no new listener left behind, for the report."""
+    out: dict[str, object] = {"listeners": listener_pids(PORT)}
+    if old_pid:
+        listed = sudo("ps", "-o", "pid=,ppid=,state=,etime=,command=", "-p", str(old_pid), timeout=20)
+        out["old process"] = listed.stdout.strip()[:300] or "gone"
+    printed = sudo("launchctl", "print", f"system/{LABEL}", timeout=30).stdout
+    out["launchd"] = [
+        line.strip()
+        for line in printed.splitlines()
+        if re.match(r"\s*(state|pid|runs|last exit|spawn|exit timeout|throttle)", line, re.I)
+    ][:12]
+    out["agent log since the restart"] = restart_trail(root_read(AGENT_LOG), log_mark)
+    return out
+
+
 def phase_unattended(ctx: dict) -> None:
     say("8-9. restarts nobody is watching")
     base = ctx["base"]
@@ -709,21 +751,38 @@ def phase_unattended(ctx: dict) -> None:
            "kickstart": kick.stderr.strip()[:200]})
 
     _, login = api("POST", f"{base}/v1/auth/login", body={"passphrase": PASSPHRASE})
-    token = (login or {}).get("sessionToken")
+    token = session_token(login, "")
     before = listener_pid(PORT)
+    log_mark = len(root_read(AGENT_LOG))
     status, body = api("POST", f"{base}/v1/node/reach", token, {"enabled": False, "restartAgent": True})
     started = time.perf_counter()
-    after = wait_for(lambda: (lambda p: p if p and p != before else None)(listener_pid(PORT)), 30, 0.5)
+    after = wait_for(
+        lambda: (lambda p: p if p and p != before else None)(listener_pid(PORT)),
+        RESTART_WITHIN_SECONDS, 0.5,
+    )
     seconds = round(time.perf_counter() - started, 1)
-    check("9", "Reach's own restart: a new pid under launchd within 30 s",
-          status == 200 and (body or {}).get("restarted") is True and bool(after)
-          and ps_field(after, "ppid") == "1",
-          {"status": status, "restarted": (body or {}).get("restarted"), "old": before, "new": after,
-           "seconds": seconds, "steps": (body or {}).get("steps")})
+    passed = (
+        status == 200 and (body or {}).get("restarted") is True and bool(after)
+        and ps_field(after, "ppid") == "1"
+    )
+    detail = {"status": status, "restarted": (body or {}).get("restarted") if isinstance(body, dict) else body,
+              "old": before, "new": after, "seconds": seconds,
+              "steps": (body or {}).get("steps") if isinstance(body, dict) else None}
+    if not passed:
+        # A restart that hangs leaves nothing in the 60 KB log tail the run
+        # keeps; say what the agent and launchd were doing now (specs#153).
+        detail["diagnosis"] = restart_diagnosis(before, log_mark)
+    check("9", f"Reach's own restart: a new pid under launchd within {RESTART_WITHIN_SECONDS} s",
+          passed, detail)
+    if not wait_for(lambda: api("GET", f"{base}/healthz")[0] == 200, 60):
+        # Nothing brings back an agent that hung while it stopped itself, and
+        # the phases after this one need it. Check 9 has said so already.
+        fact("agent did not answer 60 s after Reach's restart; kickstarted so later checks can run",
+             sudo("launchctl", "kickstart", "-k", f"system/{LABEL}", timeout=60).returncode)
     wait_for(lambda: api("GET", f"{base}/healthz")[0] == 200, 120)
     wait_for(lambda: unlocked(base), 60)
     _, login = api("POST", f"{base}/v1/auth/login", body={"passphrase": PASSPHRASE})
-    ctx["token"] = (login or {}).get("sessionToken", ctx["token"])
+    ctx["token"] = session_token(login, ctx["token"])
 
 
 def library_url(ctx: dict, name: str = "library") -> str:

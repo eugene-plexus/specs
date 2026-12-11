@@ -741,6 +741,13 @@ jobs:
       - name: The release's vLLM image pins equal the agent's (row 42)
         if: matrix.shard == 'L1'
         run: python specs/scripts/vllm-images-agree.py agent
+      # Row 73: on Linux, vLLM installed by Eugene with the real pinned uv and a
+      # stand-in vllm package from a package index on loopback: the compiler as CC,
+      # a checked update, two versions kept, a failed update kept off. Elsewhere,
+      # only the container and the person's own vLLM, and an install is refused.
+      - name: vLLM installed and updated by Eugene with real uv, and refused where it does not run (row 73)
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
+        run: python specs/scripts/row73-vllm-install-acceptance.py
       # Row 36: a real root and one enrolled agent; the agent's retry timers are
       # shortened in its own process.
       - name: Verify Machines says why an announcement was refused, and re-enrollment clears it (row 36)

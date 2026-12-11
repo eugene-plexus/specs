@@ -62,6 +62,11 @@ HERE = Path(__file__).resolve().parent
 HARNESS = HERE / "s8-ui-acceptance.py"
 PASSPHRASE = "harness-acceptance-passphrase"
 STOP_WITHIN_SECONDS = 15
+#: What the agent's children get once the agent has exited. It is a wait of its
+#: own: the agent's exit can use the whole of STOP_WITHIN_SECONDS on a slow
+#: Windows runner (8.6 s was a passing run), and the console host of the
+#: agent's hidden console then has no time left to go (specs#144).
+FAMILY_EXIT_SECONDS = 15
 
 #: What the harness did before it ran the agent's own start path: a hand-built
 #: app and server. `--sabotage` puts it back, and check 3 must notice.
@@ -380,10 +385,12 @@ class Run:
             raise Failed(
                 f"the stop file did not end the agent within {STOP_WITHIN_SECONDS} s"
             ) from None
-        # A Windows console host can exit after its parent. Use the remaining
-        # original stop budget, not a fixed one-second sample (specs#144).
-        remaining = max(0, STOP_WITHIN_SECONDS - (time.perf_counter() - started))
-        _, alive = psutil.wait_procs(family, timeout=remaining)
+        # A Windows console host can exit after the last process on its console,
+        # and the agent's own exit may have used the stop budget already. The
+        # family waits for its own bounded time, and a process still alive after
+        # it is a real leak (specs#144).
+        agent_exit = time.perf_counter() - started
+        _, alive = psutil.wait_procs(family, timeout=FAMILY_EXIT_SECONDS)
         took = time.perf_counter() - started
         left = []
         for process in alive:
@@ -397,9 +404,12 @@ class Run:
             raise Failed(
                 "left running after the stop: "
                 + ", ".join(f"{p.pid} {self._name(p)}" for p in left)
+                + f" (the agent exited {agent_exit:.1f} s after the stop file; "
+                f"the family then had {FAMILY_EXIT_SECONDS} s)"
             )
         return (
-            f"exited in {took:.1f} s with code {self.proc.returncode}; "
+            f"exited in {took:.1f} s (the agent in {agent_exit:.1f} s) "
+            f"with code {self.proc.returncode}; "
             f"{len(family)} process(es) under it, none left"
         )
 

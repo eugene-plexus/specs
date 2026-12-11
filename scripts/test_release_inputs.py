@@ -55,6 +55,40 @@ class VllmImageTests(unittest.TestCase):
         release_inputs.check_vllm_images(older)
 
 
+class VllmInstallPinsTests(unittest.TestCase):
+    """Row 73: the vLLM and the uv a managed vLLM install uses."""
+
+    def test_vllm_and_uv_are_pinned(self) -> None:
+        self.assertRegex(MANIFEST["vllmVersion"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(MANIFEST["uvVersion"], r"^\d+\.\d+\.\d+$")
+        release_inputs.check_vllm_install(MANIFEST)
+
+    def test_a_loose_vllm_version_is_refused(self) -> None:
+        for bad in ("latest", ">=0.35", "0.35.0 ; os_name", "https://x/vllm.whl", "0.35"):
+            moved = copy.deepcopy(MANIFEST)
+            moved["vllmVersion"] = bad
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "vllmVersion"):
+                release_inputs.check_vllm_install(moved)
+
+    def test_one_pin_without_the_other_is_refused(self) -> None:
+        moved = copy.deepcopy(MANIFEST)
+        del moved["uvVersion"]
+        with self.assertRaisesRegex(ValueError, "uvVersion"):
+            release_inputs.check_vllm_install(moved)
+
+    def test_a_manifest_from_before_row_73_pins_neither_and_passes(self) -> None:
+        older = copy.deepcopy(MANIFEST)
+        del older["vllmVersion"], older["uvVersion"]
+        release_inputs.check_vllm_install(older)
+
+    def test_the_agents_install_pins_must_equal_the_manifests(self) -> None:
+        pins = {"vllm": MANIFEST["vllmVersion"], "uv": {"version": MANIFEST["uvVersion"]}}
+        self.assertEqual([], agree.install_disagreements(MANIFEST, pins))
+        pins["uv"]["version"] = "0.0.1"
+        found = agree.install_disagreements(MANIFEST, pins)
+        self.assertTrue(any(line.startswith("uvVersion") for line in found), found)
+
+
 class AgentPinsTests(unittest.TestCase):
     def test_the_agents_pins_must_equal_the_manifests(self) -> None:
         pins = {"comment": "x", **copy.deepcopy(MANIFEST["vllmImages"])}
