@@ -29,10 +29,12 @@ downloads).
 - **uv, wrapped:** the agent fetches a pinned `uv` release (checksummed,
   like an engine build) and runs, in `engines/vllm/<version>/`:
   `uv venv --python 3.12` (uv's own standalone Python, with its headers),
-  then `uv pip install vllm==<pinned> --torch-backend=auto`, which picks the
-  PyTorch build for the driver's CUDA (or ROCm, from the ROCm index the
-  current recipe uses). The pinned versions live in
-  `release/manifest.json` (`vllmVersion`, `uvVersion`).
+  then `uv pip install vllm==<pinned>`. As built, NVIDIA takes PyPI's vLLM
+  and the PyTorch it requires, and AMD takes AMD's build from
+  wheels.vllm.ai (see "What building found": `--torch-backend=auto` is not
+  used). The pinned versions live in `release/manifest.json`
+  (`vllmVersion`, `uvVersion`) and in the agent's
+  `engines/vllm_managed.json`, and CI checks that they are equal.
 - **Recorded like a build:** `install.json` with the version, the torch
   build, the accelerator, the size and `installedAt`. The runtime's
   `binary` is the venv's `vllm`; everything after that is today's adapter.
@@ -45,14 +47,20 @@ downloads).
 
 ### What vLLM needs that Python cannot bring
 
-- **A C compiler** (Triton and FlashInfer compile at first use; the
-  adapter's exit explanations already name it). On a Linux system install
-  the agent asks its root helper, the one that applies updates, to install
-  the distribution's compiler package after the owner presses "Install
-  what vLLM needs" (no terminal step). On a per-user install the page
-  shows the one package to install, the only case left.
-- **Shared memory and the driver** are checked before install: the page
-  says what is missing.
+- **A C compiler** (Triton and FlashInfer compile at first use). The
+  compiler is a system prerequisite that the person installs and points
+  Eugene at (Troy, 2026-12-11, call 73-C1). The vLLM install has a "C
+  compiler" path field (`vllmCCompiler`). Eugene fills it from PATH when
+  `cc`, `gcc` or `clang` is there, and the person can change it. When none
+  is found and the field is empty, the page says "vLLM needs a C compiler.
+  Point Eugene at yours, or cancel the install until you have one." The
+  install does not start until the path names an executable that exists.
+  The chosen path is recorded, so the setting reads back as the value in
+  effect, and every vLLM start gets it as `CC`. Eugene installs no
+  compiler, and the root helper gains no package step. Eugene names no
+  per-distribution package, because that data goes stale.
+- **The driver** is checked before install: an NVIDIA driver older than
+  CUDA 13 gets no managed install, and the reason names the fix.
 
 ### Updates (row 13)
 
@@ -76,15 +84,19 @@ engine's words.
 
 The vLLM adapter's install policy becomes `managed` on Linux (it is
 `manual` today); its `source` setting from row 42 gains `managed`;
-`ManagedEngine` reports `version`, `previousVersion`, `torch` and size for
-vLLM as for llama.cpp.
+`ManagedEngine` reports `version`, `previousVersion`, size and (new)
+`python` (a `PythonEngine`: Python, vLLM and PyTorch versions) for vLLM.
+New: `EngineAcquisition.cCompiler` (the compiler in effect, or absent) and
+`EngineInstallRequest.cCompiler` (owner only; recorded as
+`vllmCCompiler`).
 
 ## 3. Repositories and files
 
 specs (`agent.yaml`, `release/manifest.json`, `scripts/release-inputs.py`),
-agent (`engines/vllm.py`, `engines/acquisition.py`, a `uv` wrapper beside
-it, the root helper's package step), ui (the Engines page). Regenerate
-agent and ui and diff.
+agent (`engines/vllm.py`, a new `engines/vllm_managed.py` and
+`vllm_managed.json` beside it, `runtimes.py`, `routes/runtimes.py`,
+`engine_rollout.py`, `state.py`), ui (the Engines page). Regenerate agent
+and ui and diff. `engines/acquisition.py` is unchanged.
 
 ## 4. Tests that fail before
 
@@ -95,6 +107,8 @@ agent and ui and diff.
 - agent `test_engine_update.py::test_a_failed_check_keeps_the_old_vllm` (on
   row 13's check).
 - specs `test_release_inputs.py::test_vllm_and_uv_are_pinned`.
+- agent `test_vllm_install.py::test_a_missing_compiler_stops_the_install`
+  and `test_the_chosen_compiler_becomes_cc` (call 73-C1).
 
 ## 5. Acceptance (CI, Linux, about 6 minutes)
 
@@ -102,20 +116,26 @@ agent and ui and diff.
 and a local package index serving a small stand-in `vllm` package (a
 console script that starts the fixture OpenAI server), so the run installs
 for real without 10 GB of downloads:
-1. Install: the venv exists, `install.json` records the versions, a runtime
-   starts on it and the gateway routes a chat to it.
+1. Install: the venv exists, `install.json` records the versions, and a
+   runtime starts on it with the chosen compiler as `CC` and answers. (As
+   built, the engine is reached on its own port. Routing to a runtime does
+   not depend on how the runtime was installed.)
 2. A second version installs beside it; row 13's check passes; runtimes
    move at restart; a third install removes the oldest.
 3. A version whose check fails: the old stays, the reason is shown.
+
+As built, the same script runs on Windows CI too. There, the engine list
+offers only the container and "My own vLLM", an install is refused, and a
+runtime set to Eugene's vLLM is refused at start, naming the Engines page.
 
 **Real vLLM on a GPU:** the orchestrator runs the managed install inside
 WSL 2 on this machine's RTX 5090 (where the M4 run was made); it is not a
 roadmap item otherwise.
 
-**The reviewer should attack:** what the root helper's package step can be
-made to install (only the fixed package name per distribution), the uv
-download's checksum, a half-finished install picked as current, and disk
-filling during install.
+**The reviewer should attack:** what the install can be made to run (the
+compiler path, the package index, the version string), the uv download's
+checksum, a half-finished install picked as current, and disk filling
+during install.
 
 ## 6. Do not change
 
@@ -127,7 +147,55 @@ filling during install.
 L, about 3 days. One adversarial review. Risks:
 - **Large and slow installs:** progress, size up front, and the previous
   version kept by choice.
-- **A distribution package installed by the root helper:** one fixed name
-  per distribution, after the owner's click, logged.
+- **The compiler is the person's:** Eugene runs the path the owner names
+  (an operations token cannot name it) and installs nothing as root.
 - **Driver and wheel mismatches** are vLLM's commonest failure; the check
   before install and the wheel message name the fix.
+
+## 8. What building found (2026-12-11)
+
+- **Pins:** vLLM 0.35.0 (2026-12-08) and uv 0.13.14. The uv SHA-256s in
+  the agent equal GitHub's asset digests and uv's own `.sha256` files
+  (x86_64 `7102a7a8...`, aarch64 `491d65a7...`).
+- **`--torch-backend=auto` is not used.** vLLM 0.35.0 on PyPI requires
+  torch 2.14.0, and PyPI's torch 2.14.0 carries the CUDA 13.0 runtime, so
+  the driver needs CUDA 13.0 (R580 or newer). With `uv pip compile`,
+  `--torch-backend=cu132` resolves, but `cu130` fails (no
+  torchaudio 2.11.1 there) and `cu129`/`cu128` fail (no torch 2.14.0). So
+  `auto` breaks on a CUDA 13.0 or 13.1 driver. Plain PyPI torch is used.
+- **CUDA 12 drivers get no managed install.** vLLM publishes no `+cu129`
+  wheels since 0.33 (`wheels.vllm.ai/0.35.0/cu129` is a 404; the last is
+  0.32.0, which row 42's `cuda12` image carries). The reason names a
+  driver update or the container.
+- **AMD:** `vllm==0.35.0+rocm101` from
+  `https://wheels.vllm.ai/rocm/0.35.0/rocm101` resolves with a plain extra
+  index. It is built for Python 3.14 only and needs glibc 2.35. Do not use
+  `--index-strategy unsafe-best-match`: it picks PyPI's CUDA vLLM. Labelled
+  untested (no AMD card here).
+- **CPU and Intel XPU** get no managed install (the container or "My own
+  vLLM"). An expert's `vllmPackageIndex` installs from their own index on
+  any card, as given.
+- **The environment cannot move** once built, so it is built in place.
+  `install.json`, written last, is what makes a folder a build; a folder
+  without it is never current, and the next install removes it.
+- **uv is isolated** from the person's settings: every `UV_*` variable is
+  dropped, `--no-config` is passed, and uv's Python and cache live in the
+  version's folder (the cache is removed after).
+- **Not run here:** Triton compiling with the chosen compiler on a real
+  GPU. That is the orchestrator's run on the RTX 5090.
+
+## 9. Calls and defaults built
+
+- **73-C1 (Troy, 2026-12-11):** the compiler is a path the person points
+  Eugene at, as above. No ziglang, no package names.
+- **Default built: keep the previous version on** (`vllmKeepPrevious`).
+  With it off, only the version in use is kept after an update. A new
+  install always removes the previous version first, so a machine holds at
+  most two (about 30 GB).
+- **Default built: free space.** 25 GB free is needed to start a GPU
+  install (2 GB for an expert's index).
+- **Default built: vLLM's update check is a start and a 4-token answer**
+  on the new version; vLLM runtimes are not measured against the old one.
+- **Default built: "My own vLLM" and the container are never moved** by an
+  update, and a runtime with no `source` counts as Eugene's only when no
+  `vllmBinary` is set.
