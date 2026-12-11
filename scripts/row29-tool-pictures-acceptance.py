@@ -675,7 +675,7 @@ def exercise(work, workbench_ref):
             response.raise_for_status()
             seen["listing"] = response.json()
             wait_seen["last"] = (
-                f"Workbench listed {[(s['id'], s['available']) for s in seen['listing']['servers']]}"
+                f"Workbench listed {[(s.get('id'), s.get('available')) for s in seen['listing'].get('servers', [])]}"
                 f", sitesReason {seen['listing'].get('sitesReason')!r}"
             )
             assert not seen["listing"].get("sitesReason"), seen["listing"]
