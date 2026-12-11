@@ -36,6 +36,11 @@ PINNED_STEPS = {
     "row61-lora-adapters-acceptance.py": (EVERY, "both"),
     "Keep row 61 evidence": ("always", "both"),
     "di7-same-answer-acceptance.py": (EVERY, "linux"),
+    # Row 78: the real Gemini CLI and SDK against the Gemini door, on a real CPU engine.
+    "Keep the row 78 model between runs": (EVERY, "both"),
+    "Node for the Gemini CLI (row 78)": (EVERY, "both"),
+    "row78-gemini-cli-acceptance.py": (EVERY, "both"),
+    "Keep row 78 evidence": ("always", "both"),
     # Row 12 (2026-11-15): Prometheus /metrics, a scrape key and an OTLP export.
     "row12-metrics-acceptance.py": (EVERY, "linux"),
     "Keep row 20 CPU evidence": ("always", "linux"),
@@ -88,6 +93,8 @@ PINNED_STEPS = {
     "row43-cards-left-acceptance.py": (EVERY, "linux"),
     "row42-vllm-container-acceptance.py": (EVERY, "linux"),
     "vllm-images-agree.py": (EVERY, "linux"),
+    # Row 73: vLLM installed by Eugene (Linux), refused elsewhere (Windows).
+    "row73-vllm-install-acceptance.py": (EVERY, "both"),
     # Row 36 (2026-10-26): why a machine's announcement was refused.
     "row36-announcement-acceptance.py": (EVERY, "linux"),
     "ls6-fit-acceptance.py": (FULL, "both"),

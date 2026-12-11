@@ -52,6 +52,25 @@ def check_vllm_images(manifest):
         raise ValueError("release manifest names an unknown vLLM image variant")
 
 
+#: Row 73: the vLLM version a managed vLLM install (Linux) puts in its private
+#: environment, and the uv it builds that environment with. The agent carries
+#: the same pins, with the uv archives' SHA-256 (`engines/vllm_managed.json`).
+VLLM_INSTALL_KEYS = ("vllmVersion", "uvVersion")
+
+
+def check_vllm_install(manifest):
+    """Both pins, as plain release numbers: they become a package requirement
+    and a folder name. A manifest from before row 73 pins neither."""
+    present = [key for key in VLLM_INSTALL_KEYS if key in manifest]
+    if not present:
+        return
+    for key in VLLM_INSTALL_KEYS:
+        if key not in manifest:
+            raise ValueError(f"release manifest pins {present[0]} but not {key}")
+        if not re.fullmatch(r"\d+\.\d+\.\d+", str(manifest[key])):
+            raise ValueError(f"release manifest's {key} must be a release number like 0.35.0")
+
+
 _REQ_LINE = re.compile(
     r"^\s*([A-Za-z0-9._-]+)(?:\[([^\]]+)\])?\s*([^;]*?)(?:\s*;\s*(.*))?$"
 )
@@ -168,6 +187,7 @@ def generate(*, check=False, resolve=False, uv="uv"):
     ):
         raise ValueError("release components must be eight full commit IDs")
     check_vllm_images(manifest)
+    check_vllm_install(manifest)
     for name in ("install.sh", "install.ps1"):
         path = ROOT / "scripts" / name
         before = path.read_text(encoding="utf-8")

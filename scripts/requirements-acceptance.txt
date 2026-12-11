@@ -11,8 +11,9 @@ openai==3.20.0
 # P8: Claude Code's WebSearch request, made by the Anthropic SDK, unchanged.
 anthropic==1.9.0
 # Row 58: the Gemini SDK (measured at 2.31.0; 2.33.0 is the first to accept the
-# locked websockets 17). PyAV, its speech encoders, is in the release lock.
-google-genai==2.33.0
+# locked websockets 17). Row 78 measured 3.9.0, whose files and caches calls
+# default to /v1. PyAV, its speech encoders, is in the release lock.
+google-genai==3.9.0
 # C2: the sign-in acceptance signs in through Authlib, the library Open WebUI uses.
 # Authlib is also a runtime dependency. Its exact version comes from the
 # release constraints used by every acceptance install, so updates cannot
