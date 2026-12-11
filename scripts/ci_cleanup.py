@@ -84,9 +84,24 @@ def wait_for_holders(root: Path, seconds: float = 30, processes=None) -> None:
         time.sleep(0.5)
 
 
+#: A folder nothing names is retried this long. A folder a process names (often
+#: the console host Windows keeps for a hidden child, which can outlast the child
+#: by many seconds) is retried the longer HOLDER_SECONDS, then fails naming it.
+UNNAMED_SECONDS = 10
+HOLDER_SECONDS = 30
+
+
+def _named(owned: Path) -> str:
+    try:
+        return describe(holders(owned))
+    except Exception:  # noqa: BLE001  (no psutil: nothing to add)
+        return ""
+
+
 def cleanup(directory: tempfile.TemporaryDirectory, owned: Path) -> None:
-    deadline = time.perf_counter() + 10
+    started = time.perf_counter()
     reported = False
+    shown = ""
     while True:
         # Recheck the exact owned target before every recursive removal.
         if Path(directory.name).resolve() != owned:
@@ -103,16 +118,18 @@ def cleanup(directory: tempfile.TemporaryDirectory, owned: Path) -> None:
                     flush=True,
                 )
                 reported = True
-            if time.perf_counter() >= deadline:
-                try:
-                    named = describe(holders(owned))
-                except Exception:  # noqa: BLE001  (no psutil: nothing to add)
-                    named = ""
-                print(
-                    "Held by: " + (named or "no process names the folder in its"
-                    " working directory, program or arguments"),
-                    flush=True,
-                )
+            named = _named(owned)
+            if named and named != shown:
+                print(f"Held by: {named}", flush=True)
+                shown = named
+            allowed = HOLDER_SECONDS if named else UNNAMED_SECONDS
+            if time.perf_counter() - started >= allowed:
+                if not named:
+                    print(
+                        "Held by: no process names the folder in its working "
+                        "directory, program or arguments",
+                        flush=True,
+                    )
                 raise
             time.sleep(0.25)
 

@@ -92,7 +92,7 @@ class HolderTests(unittest.TestCase):
             ci_cleanup.wait_for_holders(self.root, 30, [])
         sleep.assert_not_called()
 
-    def test_a_folder_that_stays_locked_names_its_holder(self):
+    def test_a_folder_that_stays_locked_names_its_holder_and_fails_after_30_s(self):
         directory = Mock()
         directory.name = tempfile.gettempdir()
         directory.cleanup.side_effect = locked()
@@ -100,7 +100,8 @@ class HolderTests(unittest.TestCase):
         holder = FakeProcess(23, "driver.exe", cwd=str(owned))
         output = io.StringIO()
         with (
-            patch.object(ci_cleanup.time, "perf_counter", side_effect=[0, 11]),
+            patch.object(ci_cleanup.time, "sleep"),
+            patch.object(ci_cleanup.time, "perf_counter", side_effect=[0, 11, 31]),
             patch.object(
                 ci_cleanup, "holders", return_value=ci_cleanup.holders(owned, [holder])
             ),
@@ -110,6 +111,25 @@ class HolderTests(unittest.TestCase):
                 ci_cleanup.cleanup(directory, owned)
         self.assertIn("Held by: pid 23 driver.exe", output.getvalue())
 
+    def test_a_named_holder_gets_longer_than_an_unnamed_lock(self):
+        # specs#140: a hidden child's console host outlasts it by many seconds
+        # and holds the child's folder; 10 s was too short for it.
+        directory = Mock()
+        directory.name = tempfile.gettempdir()
+        directory.cleanup.side_effect = [locked(), locked(), None]
+        owned = Path(directory.name).resolve()
+        holder = FakeProcess(24, "conhost.exe", cwd=str(owned))
+        with (
+            patch.object(ci_cleanup.time, "sleep"),
+            patch.object(ci_cleanup.time, "perf_counter", side_effect=[0, 12, 20]),
+            patch.object(
+                ci_cleanup, "holders", side_effect=[ci_cleanup.holders(owned, [holder])] * 2
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
+            ci_cleanup.cleanup(directory, owned)
+        self.assertEqual(directory.cleanup.call_count, 3)
+
 
 class CleanupTests(unittest.TestCase):
     def test_transient_sharing_violation_is_named_then_cleanup_finishes(self):
@@ -117,7 +137,11 @@ class CleanupTests(unittest.TestCase):
         directory.name = tempfile.gettempdir()
         directory.cleanup.side_effect = [locked(), None]
         output = io.StringIO()
-        with patch.object(ci_cleanup.time, "sleep"), redirect_stdout(output):
+        with (
+            patch.object(ci_cleanup.time, "sleep"),
+            patch.object(ci_cleanup, "holders", return_value=[]),
+            redirect_stdout(output),
+        ):
             ci_cleanup.cleanup(directory, Path(directory.name).resolve())
         self.assertEqual(directory.cleanup.call_count, 2)
         self.assertIn("fixture directory is still in use", output.getvalue())
@@ -128,10 +152,12 @@ class CleanupTests(unittest.TestCase):
         directory.cleanup.side_effect = locked()
         with (
             patch.object(ci_cleanup.time, "perf_counter", side_effect=[0, 11]),
-            redirect_stdout(io.StringIO()),
+            patch.object(ci_cleanup, "holders", return_value=[]),
+            redirect_stdout(io.StringIO()) as output,
         ):
             with self.assertRaises(PermissionError):
                 ci_cleanup.cleanup(directory, Path(directory.name).resolve())
+        self.assertIn("no process names the folder", output.getvalue())
 
     def test_other_errors_are_not_retried(self):
         directory = Mock()
