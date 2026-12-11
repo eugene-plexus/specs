@@ -31,6 +31,10 @@ PINNED_STEPS = {
     "Keep the row 67a image model between runs": (EVERY, "both"),
     "row67a-sd-cpp-acceptance.py": (EVERY, "both"),
     "Keep row 67a evidence": ("always", "both"),
+    # Row 61: a language model's LoRA adapter, routed to the runtime holding it.
+    "Keep the row 61 base model and adapter between runs": (EVERY, "both"),
+    "row61-lora-adapters-acceptance.py": (EVERY, "both"),
+    "Keep row 61 evidence": ("always", "both"),
     "di7-same-answer-acceptance.py": (EVERY, "linux"),
     # Row 78: the real Gemini CLI and SDK against the Gemini door, on a real CPU engine.
     "Keep the row 78 model between runs": (EVERY, "both"),
