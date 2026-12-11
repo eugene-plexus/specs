@@ -28,7 +28,7 @@ Linux:
 Windows (and macOS): Eugene does not install vLLM there. The engine list
 offers only the container and the person's own vLLM, an install is refused
 with what to do instead, and a runtime set to Eugene's vLLM is refused at
-start, naming the Engines page.
+start: the install is Linux only, and the container is named instead.
 
 Not run here: a real vLLM on a GPU, and Triton compiling with the chosen
 compiler (the orchestrator's run on an RTX 5090).
@@ -599,9 +599,11 @@ def elsewhere(directory: Path) -> None:
                 "the start is refused",
                 60,
             )
-        assert "Engines page" in text, text
+        assert "Linux only" in text and "container" in text, text
+        assert "Install vLLM on this machine's Engines page" not in text, text
         ok(
-            "a runtime set to Eugene's vLLM is refused at start, naming the Engines page"
+            "a runtime set to Eugene's vLLM is refused at start: the install is Linux only, "
+            "and the container is named instead"
         )
     except BaseException:
         print("---- agent log (tail) ----", flush=True)

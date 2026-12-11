@@ -181,6 +181,35 @@ L, about 3 days. One adversarial review. Risks:
 - **uv is isolated** from the person's settings: every `UV_*` variable is
   dropped, `--no-config` is passed, and uv's Python and cache live in the
   version's folder (the cache is removed after).
+- **PyTorch's build reads `unknown`.** PyPI's torch 2.14.0 has no local
+  version tag (`+cu130`), so `ManagedEngine.python.accelerator` is
+  `unknown` for the NVIDIA install. Left as is: the tag is the only
+  evidence read without importing torch, and `unknown` claims nothing
+  false.
+- **An unset `source` now prefers Eugene's vLLM.** A vLLM runtime with no
+  `source` runs the managed build when one is installed and no
+  `vllmBinary` is set; before row 73 it ran the vLLM on PATH. Left as is:
+  an owner who wants their own vLLM sets `vllmBinary` or `source:
+  binary`, and the update moves only runtimes that run Eugene's vLLM.
+- **The review (2026-12-11) found, and the branch fixed:** an Update
+  with no version planned without the compiler and index settings; a
+  version a runtime still ran could be removed (prune now keeps every
+  version the supervisor reports running); Eugene inside a container was
+  offered the install; the compiler skipped the `vllmBinary` trust check
+  and searched the inherited PATH; a compiler typo could be stored (PATCH
+  now refuses it); an install an update started did not record its
+  compiler; `vllmKeepPrevious` turned off changed nothing until the next
+  update (it now removes the previous version at once); a uv left running
+  by an agent stopped mid-install was not ended; the disk-full message
+  measured space before the half-made environment was removed; `\d`
+  matched non-ASCII digits.
+- **One-click run (`run_worker.py`):** a run whose best engine is vLLM on
+  Linux asks "Install vLLM?" and, on Install, starts the managed install
+  with the compiler from `vllmCCompiler` or PATH (with none, it fails
+  with the compiler sentence). The question said "a few hundred
+  megabytes" for every engine; for vLLM it now says about 15 GB, 25 GB
+  free while it installs, and that a C compiler is needed. Nothing
+  installs before the person answers.
 - **Not run here:** Triton compiling with the chosen compiler on a real
   GPU. That is the orchestrator's run on the RTX 5090.
 

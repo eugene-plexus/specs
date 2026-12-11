@@ -8886,8 +8886,8 @@ components:
               they installed. vLLM everywhere but Linux: it has no
               Windows build (the official container, row 42, is the way
               there) and Apple silicon is served by a separate project.
-
-            Separate from `installable` because the two answer different
+              Nor Eugene inside a container: it has no compiler and no
+              GPU libraries of its own.
 
             Separate from `installable` because the two answer different
             questions and the UI renders them differently.
