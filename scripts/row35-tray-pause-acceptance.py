@@ -36,11 +36,13 @@ accounts.
 4. `\\127.0.0.1\pipe\...`, the remote path, is refused, where a pipe of the
    script's own answers on that path.
 5. The service restarts: the engine stays stopped.
-6. `eprow35a`'s grant is removed with `sc sdset` while the pipe still
-   admits her: the next connection is refused by the agent's own check.
-   `--sabotage` replaces that check (`tray_pipe.may_stop`) with one that
-   admits everyone, restores it from a copy afterwards, and expects this
-   step to fail.
+6. `eprow35a`'s grant is removed with `sc sdset`: her next connection is
+   refused, by the agent's own check while the pipe still admits her, or at
+   the pipe once the channel has followed the change (every 3 s). The step
+   says which. `--sabotage` replaces that check (`tray_pipe.may_stop`) with
+   one that admits everyone, and stops the pipe following the change, so
+   it still admits her; it restores both from a copy afterwards, and
+   expects this step to fail.
 7. A program of `eprow35b`'s takes the pipe's name before the service
    starts: the agent reports `taken`, and the tray's call refuses that
    program and sends it nothing.
