@@ -768,6 +768,40 @@ def _grant_sddl(sid: str | None) -> str:
     return default + mine + "S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
 
 
+def refusal_gate(answer: dict[str, Any]) -> str | None:
+    """Which gate refused a tray call, or None when it was not refused.
+
+    The channel follows the service's DACL every REFRESH_SECONDS. After a grant
+    is removed, the pipe either still admits the caller and the agent's own
+    check refuses her (`body.denied`), or it has followed and Windows refuses
+    her at the pipe (an empty body). Both are the promise: refused at the next
+    connection (specs#154).
+    """
+    if answer.get("status") != "denied":
+        return None
+    if (answer.get("body") or {}).get("denied"):
+        return "the agent's own check"
+    return "the pipe, which had already followed the change"
+
+
+def sabotaged_tray_source(text: str) -> str:
+    """`tray_pipe.py` with its identity check admitting everyone, and its pipe
+    unable to follow a change of the service's grants before the next call.
+
+    Without the second, the pipe refuses her first, in the 3 s the channel
+    takes to follow `sc sdset`, and the run is "caught" without the check
+    being asked (specs#154).
+    """
+    marker = '    """Windows\' own `AccessCheck`: may this token stop a service with this DACL?"""\n'
+    if marker not in text:
+        raise Failed("tray_pipe.may_stop is not where the sabotage expects it")
+    if "REFRESH_SECONDS = 3.0\n" not in text:
+        raise Failed("tray_pipe.REFRESH_SECONDS is not where the sabotage expects it")
+    return text.replace(marker, marker + "    return True  # SABOTAGE\n").replace(
+        "REFRESH_SECONDS = 3.0\n", "REFRESH_SECONDS = 3600.0\n"
+    )
+
+
 def _run_as(user: str, password: str, argv: list[str], cwd: Path, env: dict[str, str], *,
             wait_seconds: float | None = 240) -> Any:
     """Start ARGV as USER, signed in on its own and unelevated
@@ -1146,16 +1180,16 @@ def windows_service(*, sabotage: bool) -> None:  # noqa: C901 - one scenario, in
         # --- 5. the service restarts ---------------------------------------------
         if sabotage:
             shutil.copy2(tray_source, sabotage_copy)
-            text = tray_source.read_text(encoding="utf-8")
-            marker = '    """Windows\' own `AccessCheck`: may this token stop a service with this DACL?"""\n'
-            if marker not in text:
-                raise Failed("tray_pipe.may_stop is not where the sabotage expects it")
             tray_source.write_text(
-                text.replace(marker, marker + "    return True  # SABOTAGE\n"), encoding="utf-8"
+                sabotaged_tray_source(tray_source.read_text(encoding="utf-8")), encoding="utf-8"
             )
             for cache in tray_source.parent.glob("__pycache__/tray_pipe*"):
                 cache.unlink()
-            print("SABOTAGE: tray_pipe.may_stop admits everyone", flush=True)
+            print(
+                "SABOTAGE: tray_pipe.may_stop admits everyone, and the pipe does not follow "
+                "grant changes meanwhile",
+                flush=True,
+            )
         stop_service()
         start_service()
         token = login()
@@ -1171,17 +1205,19 @@ def windows_service(*, sabotage: bool) -> None:  # noqa: C901 - one scenario, in
         removed = _sc("sdset", name, _grant_sddl(None))
         if removed.returncode != 0:
             raise Failed(f"sc sdset: {removed.stdout} {removed.stderr}")
+        # The channel follows the service's grants every few seconds, and a
+        # process started as her takes about as long: her call is refused by
+        # the agent's own check or already at the pipe. Either is the promise;
+        # an answer is not (specs#154).
         answer = tray_as("a", "state")
-        if answer.get("status") != "denied" or not (answer.get("body") or {}).get("denied"):
-            raise Failed(
-                f"with her grant removed, the pipe still admitting her, {users['a']} was "
-                f"answered: {answer}"
-            )
+        gate = refusal_gate(answer)
+        if gate is None:
+            raise Failed(f"with her grant removed, {users['a']} was answered: {answer}")
         answer = tray_as("a", "state")
-        if answer.get("status") != "denied":
+        if refusal_gate(answer) is None:
             raise Failed(f"with her grant removed, {users['a']} was answered: {answer}")
         _sc("sdset", name, _grant_sddl(sids["a"]))
-        ok("a grant removed with sc sdset is refused at the next connection, by the agent's own check")
+        ok(f"a grant removed with sc sdset is refused at the next connection, by {gate}")
         if sabotage:
             raise Failed(
                 "sabotage NOT caught: the removed grant was refused with the check admitting everyone"
