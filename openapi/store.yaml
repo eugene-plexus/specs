@@ -413,7 +413,9 @@ paths:
 
         With `partIds` left out, every part joins, in the order added; and
         an upload that is already `completed` answers with its `file`
-        again (a client that lost the first answer sends the same call).
+        again (a client that lost the first answer sends the same call),
+        while the file lives; one that was deleted or has ended is the
+        404 of a missing file.
         With `partIds` named, a completed upload is a 400, as before.
       parameters:
         - $ref: '#/components/parameters/Owner'

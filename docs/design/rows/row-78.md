@@ -68,7 +68,8 @@ with fixture bodies; nothing was sent to Google.
   it first). `upload_id` is cut from logged URLs, as `key` is, and `?key=` is stripped as before.
 - **A finalize may be sent twice.** If the answer to the last chunk is lost, the SDK sends it
   again. The store now answers a second completion that names no part with the finished file (the
-  same owner and upload), and the door passes that on instead of a 400.
+  same owner and upload) while the file lives, and the door passes that on instead of a 400. A
+  retry after the file was deleted or ended is a 404 ("the uploaded file is gone").
 - **A drift in the SDK.** google-genai 3.x sends snake_case on the wire for some fields:
   `inlineData` has `mime_type` and `fileData` has `file_uri` and `mime_type`. Both spellings are
   read; a part with the two spellings in conflict is refused naming the field.
@@ -159,3 +160,12 @@ Found by the second model, fixed on the branch, each with a test that failed fir
   completion with no part ids with 400 "Bad parts". The door now says "Eugene's store is older
   than this gateway and cannot do this; update the store" (503) instead of an unrelated error.
 
+### The second review
+
+- **The signing key is checked.** A key file that is not 64 hex digits (32 bytes) is replaced
+  by a new key, and one line names the file. An address signed under the old key is then "not
+  found; start it again", never a 500.
+- **Every refusal of a request's `contents` names the request's own index**, in the door's
+  words (`contents[n]`) and the schema's (`contents.n`).
+- **A finalize sent again after the file is gone** is a 404, not a 502. The store returns the
+  file only while it lives (an ended file, before the sweep, is gone too).
