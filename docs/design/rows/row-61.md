@@ -78,3 +78,61 @@ mismatch refuses naming both); llama-server's per-request `lora` field
 depends on the build (checked against the managed build's `/props`).
 
 **Calls:** none.
+
+## 7. What building found
+
+- **The managed build applies an adapter to a request that does not turn
+  it off.** On llama.cpp b13171 (the CPU build the agent installs),
+  `--lora-init-without-apply` does not hold an adapter at 0 for requests:
+  `/lora-adapters` lists it at scale 1.0, and a request without a `lora`
+  field, or with `lora: []`, gets the adapter. The engine keeps its own
+  scale for any adapter a request leaves out. Only a request that names
+  the adapter at 0 gets the base. The driver therefore names every id
+  `/lora-adapters` lists on every request of a runtime with adapters:
+  1 for the adapter asked for, 0 for each other one, declared or not. The
+  acceptance records what the engine gives with no field and with
+  `lora: []`, and asserts the explicit list. The design's "applied at
+  scale 0 until a request asks" and `lora: [{id, scale: 1}]` were wrong.
+  Checking the build's `/props` (§6) would not have found this: the field
+  is accepted; its default is what differs.
+- **No `adapter` kind.** Row 67a's `LibraryItemKind.lora` and `LoraDetail`
+  serve both. A language model's adapter is a `lora` whose `lora.task` is
+  `text`; `LoraDetail.baseModelIds` names the Library models it fits. An
+  image model's LoRA stack never offers one, and an adapter list never
+  offers an image LoRA.
+- **No `GenerateRequest.adapter`.** The model id `<alias>:<adapter>`
+  already carries the adapter to the companion driver, which lists one
+  `DriverModel` (with `adapter`) per adapter its engine holds. The
+  gateway routes by that id as it routes any model, so only replicas
+  holding the adapter are candidates without new routing logic. The
+  gateway adds the listing's `adapter` and `base_model`, the 404 naming
+  the base's runtimes, and the declared-runtime match for the tier label.
+- **Base match by shape, not by name.** The fixture adapter's metadata
+  names its base `content/stories15M_MOE`, which matches no Library name.
+  A GGUF adapter fits a GGUF model with the same `general.architecture`,
+  `<arch>.block_count` and `<arch>.embedding_length` (what llama.cpp checks
+  when it loads one), so every quant of one base matches. A safetensors
+  adapter folder matches by `base_model_name_or_path` against the model's
+  name, display name or repo id. Matching by file hash (§2) is not
+  possible: an adapter's metadata does not carry its base's hash.
+- **The profile entry is `{name, path, rank}`** (`AdapterEntry`), not
+  `{model id, name}`: a runtime and its node need the path, as for every
+  other part of a launch, and vLLM needs the rank (`--max-lora-rank`,
+  rounded up to a rank vLLM accepts).
+- **Not built here:** fit does not yet count an adapter's file size; the
+  agent does not yet read vLLM's `/v1/models` back into
+  `Runtime.adapters` (its `loaded` stays unknown); a vLLM runtime in a
+  container may need the adapter folders mounted.
+
+### Fixture
+
+llama.cpp's own LoRA test pair: Hugging Face `ggml-org/stories15M_MOE`,
+revision `b6dd737497465570b5f5e962dbc9d9454ed1e0eb`, MIT licence.
+
+- Base `stories15M_MOE-F16.gguf`, 73,466,432 bytes, sha256
+  `1240dfc1957df9f3550dd6c1d9e64b466fc2f452d8bc34bd4e45e1a1e2ca6055`.
+- Adapter `moe_shakespeare15M.gguf`, 16,364,896 bytes, rank 64, sha256
+  `d1e0617d7e10de960639d18a4620ec8c6bb56343f45692830d3634a1a3e1fe1a`.
+
+The acceptance is `scripts/row61-lora-adapters-acceptance.py`, on CI shards
+L1 and W1.
