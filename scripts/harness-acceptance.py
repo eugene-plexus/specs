@@ -190,6 +190,70 @@ def descendants(parent: psutil.Process) -> list[psutil.Process]:
     return found
 
 
+#: Run in a throwaway process: attach to a process's console and list every
+#: process attached to it. The harness's own console is left alone.
+CONSOLE_PROBE = (
+    "import ctypes, os, sys\n"
+    "k = ctypes.windll.kernel32\n"
+    "k.FreeConsole()\n"
+    "if not k.AttachConsole(int(sys.argv[1])):\n"
+    "    print('cannot attach, error', ctypes.GetLastError()); raise SystemExit\n"
+    "ids = (ctypes.c_ulong * 256)()\n"
+    "n = k.GetConsoleProcessList(ids, 256)\n"
+    "print('probe', os.getpid(), 'clients', *[ids[i] for i in range(n)])\n"
+)
+
+
+def console_clients(pid: int) -> str:
+    """The processes attached to pid's console, as the probe reports them."""
+    if os.name != "nt":
+        return "not Windows"
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", CONSOLE_PROBE, str(pid)],
+            capture_output=True, text=True, timeout=20,
+            creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"probe failed: {exc}"
+    return done.stdout.strip() or done.stderr.strip()[-200:] or "the probe said nothing"
+
+
+def processes_since(created: float, skip: set[int]) -> str:
+    """Every process created at or after `created`, with its parent and command.
+
+    A grandchild whose parent has exited is not in the agent's family, yet it
+    can keep the agent's console (and so its console host) alive (specs#144).
+    Each line says whether the parent still exists.
+    """
+    rows = []
+    try:
+        for process in psutil.process_iter():
+            try:
+                pid, started = process.pid, process.create_time()
+                if pid in skip or started < created - 0.05:
+                    continue
+                ppid = process.ppid()
+                try:
+                    parent = psutil.Process(ppid)
+                    if parent.create_time() <= started:
+                        where = f"parent {ppid} {parent.name()}"
+                    else:
+                        where = f"parent {ppid} gone (the pid was reused)"
+                except psutil.Error:
+                    where = f"parent {ppid} gone"
+                command = " ".join(process.cmdline())[:160]
+                rows.append(
+                    (started, f"pid {pid} +{started - created:.1f}s {process.name()} "
+                     f"({where}) cmd={command}")
+                )  # fmt: skip
+            except (psutil.Error, OSError):
+                continue
+    except (psutil.Error, OSError) as exc:
+        return f"unavailable: {exc}"
+    return " | ".join(row for _, row in sorted(rows)) or "none"
+
+
 class Run:
     def __init__(self, harness: Path, output: Path) -> None:
         self.harness_path = harness
@@ -376,6 +440,9 @@ class Run:
                 )
             except (psutil.Error, OSError) as exc:
                 print(f"shutdown process: pid={process.pid} metadata unavailable: {exc}", flush=True)
+        clients = console_clients(parent.pid)
+        print(f"shutdown console clients: {clients}", flush=True)
+        agent_started = parent.create_time()
         (self.root / "stop").touch()
         started = time.perf_counter()
         try:
@@ -405,13 +472,26 @@ class Run:
                 "left running after the stop: "
                 + ", ".join(f"{p.pid} {self._name(p)}" for p in left)
                 + f" (the agent exited {agent_exit:.1f} s after the stop file; "
-                f"the family then had {FAMILY_EXIT_SECONDS} s)"
+                f"the family then had {FAMILY_EXIT_SECONDS} s). "
+                f"Console clients before the stop: {clients}. "
+                f"Console clients now: {self._clients_now(clients)}. "
+                "Processes created since the agent started: "
+                + processes_since(agent_started, {os.getpid()})
             )
         return (
             f"exited in {took:.1f} s (the agent in {agent_exit:.1f} s) "
             f"with code {self.proc.returncode}; "
             f"{len(family)} process(es) under it, none left"
         )
+
+    @staticmethod
+    def _clients_now(before: str) -> str:
+        """Ask the console again through any earlier client that is still alive."""
+        ids = [int(word) for word in before.split() if word.isdigit()][1:]
+        for pid in ids:
+            if psutil.pid_exists(pid):
+                return f"through pid {pid}: {console_clients(pid)}"
+        return "none of the earlier clients is alive, so the console cannot be asked"
 
     @staticmethod
     def _name(process: psutil.Process) -> str:

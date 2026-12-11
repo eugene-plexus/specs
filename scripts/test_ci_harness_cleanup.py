@@ -2,7 +2,9 @@
 
 import ast
 import contextlib
+import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,14 +24,17 @@ class HarnessCleanupTests(unittest.TestCase):
             node
             for node in cls.body
             if isinstance(node, ast.FunctionDef)
-            and node.name in {"stops_by_the_file", "kill_family"}
+            and node.name in {"stops_by_the_file", "kill_family", "_clients_now"}
         ]
+        for node in methods:
+            node.decorator_list = []  # the staticmethod wrapper is not under test
         self.child = Mock(pid=123)
         self.child.children.return_value = []
         self.child.ppid.return_value = 42
         self.child.create_time.return_value = 2.0
         self.psutil = Mock(Error=RuntimeError, STATUS_ZOMBIE="zombie")
         self.psutil.NoSuchProcess = ProcessLookupError
+        self.psutil.process_iter.return_value = []
         parent = self.psutil.Process.return_value
         parent.pid = 42
         parent.ppid.return_value = 1
@@ -42,6 +47,8 @@ class HarnessCleanupTests(unittest.TestCase):
             "time": self.clock,
             "subprocess": subprocess,
             "contextlib": contextlib,
+            "os": os,
+            "sys": sys,
             "Failed": RuntimeError,
             "STOP_WITHIN_SECONDS": 15,
             "FAMILY_EXIT_SECONDS": 15,
@@ -53,8 +60,15 @@ class HarnessCleanupTests(unittest.TestCase):
                         ast.parse("from __future__ import annotations").body[0],
                         *[
                             node for node in tree.body
-                            if isinstance(node, ast.FunctionDef)
-                            and node.name == "descendants"
+                            if (
+                                isinstance(node, ast.FunctionDef)
+                                and node.name
+                                in {"descendants", "processes_since", "console_clients"}
+                            )
+                            or (
+                                isinstance(node, ast.Assign)
+                                and getattr(node.targets[0], "id", "") == "CONSOLE_PROBE"
+                            )
                         ],
                         *methods,
                     ],
@@ -65,6 +79,7 @@ class HarnessCleanupTests(unittest.TestCase):
             ),
             namespace,
         )
+        self.namespace = namespace
         self.stop = namespace["stops_by_the_file"]
         self.kill_family = namespace["kill_family"]
         self.run = SimpleNamespace(
@@ -72,7 +87,9 @@ class HarnessCleanupTests(unittest.TestCase):
             root=MagicMock(),
             kill_family=Mock(),
             _name=lambda process: "conhost.exe",
+            _clients_now=namespace["_clients_now"],
         )
+        namespace["console_clients"] = Mock(return_value="probe 900 clients 123 42")
 
     def test_child_exiting_after_one_second_but_within_budget_is_not_a_leak(self):
         self.psutil.wait_procs.return_value = ([self.child], [])
@@ -162,6 +179,46 @@ class HarnessCleanupTests(unittest.TestCase):
         self.psutil.wait_procs.return_value = ([], [self.child])
         self.assertIn("none left", self.stop(self.run))
         self.child.kill.assert_not_called()
+
+    def test_a_leak_names_what_else_started_since_the_agent_and_its_console(self):
+        # specs#144: conhost 1192 outlived an agent that exited in 0.9 s by
+        # more than 15 s. Say what kept the console, not only what is left.
+        orphan = Mock(pid=777)
+        orphan.create_time.return_value = 3.5
+        orphan.ppid.return_value = 555
+        orphan.name.return_value = "powershell.exe"
+        orphan.cmdline.return_value = ["powershell.exe", "-NoProfile", "-Command", "sleep"]
+        self.child.cmdline.return_value = ["conhost.exe", "0x4"]
+        older = Mock(pid=9)
+        older.create_time.return_value = 0.5
+        older.ppid.return_value = 1
+        self.psutil.process_iter.return_value = [older, self.child, orphan]
+        self.psutil.Error = RuntimeError
+        self.psutil.Process.side_effect = lambda pid: (
+            self.psutil.Process.return_value
+            if pid in (42, 123)
+            else (_ for _ in ()).throw(RuntimeError("no such process"))
+        )
+        self.psutil.wait_procs.return_value = ([], [self.child])
+        with self.assertRaises(RuntimeError) as caught:
+            self.stop(self.run)
+        message = str(caught.exception)
+        self.assertIn("Console clients before the stop: probe 900 clients 123 42", message)
+        self.assertIn("Console clients now: through pid 123", message)
+        self.assertIn("pid 777", message)
+        self.assertIn("powershell.exe (parent 555 gone)", message)
+        self.assertIn("-NoProfile", message)
+        self.assertNotIn("pid 9 ", message)  # older than the agent
+
+    def test_the_console_is_asked_through_a_client_that_is_still_alive(self):
+        self.psutil.pid_exists.side_effect = lambda pid: pid == 42
+        said = self.run._clients_now("probe 900 clients 123 42")
+        self.assertEqual(said, "through pid 42: probe 900 clients 123 42")
+        self.psutil.pid_exists.side_effect = lambda pid: False
+        self.assertIn(
+            "none of the earlier clients is alive",
+            self.run._clients_now("probe 900 clients 123 42"),
+        )
 
 
 if __name__ == "__main__":
