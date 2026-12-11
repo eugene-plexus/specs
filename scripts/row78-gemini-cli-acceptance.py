@@ -415,9 +415,11 @@ def check_cli(entry: Path, root: Path, url: str, key: str, seen: list[dict[str, 
     turn = turns[0]
     assert len(turn["body"]["tools"]) >= 4, [t["function"]["name"] for t in turn["body"]["tools"]]
     assert turn["status"] == 200, turn["status"]
-    said = reply_text(turn).strip()
+    # The CLI retries a turn the engine left empty (a 0.5B model does, now and then), so what
+    # the engine said is read across the CLI's turns; the CLI's own printed answer is the proof.
+    said = any(reply_text(t).strip() for t in turns)
     assert said or any("tool_calls" in b"".join(t["chunks"]).decode("utf-8", "replace") for t in turns), (
-        "the engine said nothing for the CLI's turn"
+        f"the engine said nothing in any of the CLI's {len(turns)} turns"
     )
     RECORD["checks"]["cli"] = {
         "version": CLI_VERSION, "seconds": round(took, 1), "printed": printed[:300],
