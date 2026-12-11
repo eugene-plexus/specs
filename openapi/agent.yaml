@@ -8660,6 +8660,20 @@ components:
             is not viable at this size, and keeping only the newest leaves
             a bad upgrade with no way back.
 
+            vLLM (row 73) keeps fewer, because each copy is 10 to 15 GB:
+            the version in use and one other, the previous version or a
+            new one waiting for its update. With the agent's
+            `vllmKeepPrevious` off, only the version in use is kept once
+            an update moves to a new one.
+        python:
+          $ref: "#/components/schemas/PythonEngine"
+          description: |
+            Row 73: the private Python environment of a Python engine
+            Eugene installed (vLLM), as recorded when it was installed:
+            the Python, vLLM and PyTorch versions, and what that PyTorch
+            was built for. Absent for an engine installed from release
+            archives.
+
     HeldRuntime:
       type: object
       additionalProperties: false
@@ -8858,19 +8872,22 @@ components:
             - manual
           description: |
             Whether this engine is one we install at all. A property of
-            the engine, not of this host.
+            the engine and the operating system, not of this machine's
+            cards.
 
             * `managed` — we fetch, verify and retain builds of it.
               llama.cpp, which ships prebuilt release assets with
-              per-asset digests.
+              per-asset digests. vLLM on Linux (row 73): Eugene fetches
+              the `uv` this release pins (checked against its pinned
+              SHA-256), makes a private Python environment with uv's own
+              Python, and installs the vLLM version this release pins
+              into it.
             * `manual` — the operator installs it and we discover what
-              they installed. vLLM, whose unit of installation is a
-              Python environment: an interpreter of a version we do not
-              control (specifically 3.12 for the ROCm and Intel wheels),
-              several GB per retained copy, three of six targets on a
-              non-default package index, Apple silicon served by a
-              separate project entirely, and no single digest that
-              verifies the result. Decided 2026-09-09.
+              they installed. vLLM everywhere but Linux: it has no
+              Windows build (the official container, row 42, is the way
+              there) and Apple silicon is served by a separate project.
+
+            Separate from `installable` because the two answer different
 
             Separate from `installable` because the two answer different
             questions and the UI renders them differently.
@@ -8927,6 +8944,20 @@ components:
             absent (row 67a): stable-diffusion.cpp publishes no CUDA build
             for Linux, so an NVIDIA card there is offered the Vulkan build,
             and this says so beside the offer.
+        systemPackage:
+          type: string
+          description: |
+            Row 73: a package of this machine's operating system that the
+            engine needs and Eugene does not install, named for this
+            machine's distribution (from `/etc/os-release`), when it is
+            missing. vLLM needs a C compiler at run time (Triton compiles
+            at first use): `build-essential` on Debian and Ubuntu, `gcc`
+            on Fedora, RHEL and openSUSE, `base-devel` on Arch,
+            `build-base` on Alpine, and "a C compiler (gcc or clang)"
+            for a distribution Eugene does not know. While it is
+            missing, `installable` is false and an install stops before
+            anything is fetched. The person installs it with their own
+            package manager (Troy, 2026-12-11, call 73-C1).
         manualInstall:
           $ref: "#/components/schemas/ManualInstall"
           description: |
@@ -9131,6 +9162,12 @@ components:
             Present so an operator who found a regression can pin the
             build that worked, which is the whole reason we record the
             version rather than just "installed".
+
+            For vLLM (row 73) a vLLM release such as `0.35.0`; omit it
+            for the version this release pins. Only a plain release
+            number is accepted (digits and dots, with an optional
+            `a`/`b`/`rc` or `.post` part): it becomes a package
+            requirement and a folder name, never a path or a URL.
         variant:
           type: string
           description: |
@@ -9151,7 +9188,10 @@ components:
 
             `container` (vLLM, row 42) pulls `EngineDescriptor.container.image`
             with Docker or Podman instead: 422 when no container runtime can
-            be used here, naming why.
+            be used here, naming why. `managed` (vLLM, row 73; the default
+            on Linux) installs vLLM into a private Python environment:
+            422 on another operating system, and when this machine lacks
+            what vLLM needs (`EngineAcquisition.systemPackage`).
 
     EngineInstall:
       type: object
