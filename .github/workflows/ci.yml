@@ -547,6 +547,31 @@ jobs:
             .codex-tmp/row67a/result.json
             .codex-tmp/row67a/agent.log
             .codex-tmp/row67a/driver/driver.log
+      # Row 61: a language model's LoRA adapter on llama.cpp's CPU build: the Library pairs it
+      # with its base, two runtimes of the base (one holding it) under the agent's supervisor,
+      # a real driver for each and a real gateway. Fixture: ggml-org/stories15M_MOE (MIT,
+      # 90 MB, pinned by revision and sha256), cached between runs.
+      - name: Keep the row 61 base model and adapter between runs
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
+        uses: actions/cache@v4
+        with:
+          path: .cache/row61-models
+          # The script checks each file's sha256; a new fixture gets a new name here.
+          key: row61 stories15M_MOE b6dd737
+          enableCrossOsArchive: true
+      - name: A language model's LoRA adapter, routed to the runtime holding it (row 61)
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
+        run: python specs/scripts/row61-lora-adapters-acceptance.py --output .codex-tmp/row61 --models .cache/row61-models
+      - name: Keep row 61 evidence
+        if: always() && (matrix.shard == 'L1' || matrix.shard == 'W1')
+        uses: actions/upload-artifact@v4
+        with:
+          name: row61-lora-adapters-${{ matrix.shard }}
+          path: |
+            .codex-tmp/row61/result.json
+            .codex-tmp/row61/agent.log
+            .codex-tmp/row61/drivers/*/driver.log
+            .codex-tmp/row61/gateway/gateway.log
       # Row 12: the numbers a scraper and a collector read, through a real root, agent,
       # driver and gateway, a stand-in llama-server and a stand-in OTLP collector.
       - name: Prometheus metrics, a scrape key and an OTLP export through a real install (row 12)

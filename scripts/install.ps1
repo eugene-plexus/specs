@@ -142,14 +142,14 @@ $PrefixGiven = [bool]$Prefix
 # --- pins -------------------------------------------------------------
 # Generated from release/manifest.json by scripts/release-inputs.py.
 $PIN = @{
-    "agent"            = "aa433f16ab87023f2151b7415f64a9dd7dca94b2"
+    "agent"            = "917f4ea56a20ad91e32a62a1c91268f6c516e6fb"
     "control"          = "147fdea3d35543ffcd1f4867be959b3840712252"
-    "gateway"          = "5e1b88425f645636332120747cea63a5aca9b79c"
-    "inference-driver" = "0f97e817e2870bbc0a654c8960e93df8691493d5"
-    "library"          = "1d34263b199a642dca12bd51be79c037058abc11"
+    "gateway"          = "8d2809bfef950f10ca14d7a482e1fa122eac5dbc"
+    "inference-driver" = "78113edbe8be2076d5462e1d9e194689d72d2304"
+    "library"          = "7aa6ccafa60139384ad5ba7294f35f1ae4225e6e"
     "store"            = "e4c51294e279eee84dd61d9a5f8ace88873e2d9b"
     "tool-driver"      = "c10d4786907a0a79a60abe7880744c817fa21b58"
-    "ui"               = "3b985a340e2d6e41e72285a1598393d8e708d43b"  # branch `dist`, not `main`
+    "ui"               = "ae4edb485e0b39d2b61faecc8bed55f834861d1e"  # branch `dist`, not `main`
 }
 $DIST = @{
     "agent"            = "eugene-plexus-agent"

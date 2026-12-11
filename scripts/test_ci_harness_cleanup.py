@@ -1,4 +1,4 @@
-"""Use the existing stop budget for children instead of a fixed sleep."""
+"""The agent's children get a bounded wait of their own after the agent exits."""
 
 import ast
 import contextlib
@@ -44,6 +44,7 @@ class HarnessCleanupTests(unittest.TestCase):
             "contextlib": contextlib,
             "Failed": RuntimeError,
             "STOP_WITHIN_SECONDS": 15,
+            "FAMILY_EXIT_SECONDS": 15,
         }
         exec(
             compile(
@@ -76,8 +77,27 @@ class HarnessCleanupTests(unittest.TestCase):
     def test_child_exiting_after_one_second_but_within_budget_is_not_a_leak(self):
         self.psutil.wait_procs.return_value = ([self.child], [])
         self.assertIn("none left", self.stop(self.run))
-        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=13)
+        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=15)
         self.child.kill.assert_not_called()
+
+    def test_slow_agent_exit_does_not_take_the_childrens_wait(self):
+        # specs#144: on a slow Windows runner the agent's own exit used the
+        # stop budget, and the agent's console host had no time left to go.
+        self.clock.perf_counter.side_effect = [0, 14.9, 29.9]
+        self.psutil.wait_procs.return_value = ([self.child], [])
+        self.assertIn("none left", self.stop(self.run))
+        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=15)
+
+    def test_leak_after_a_slow_agent_exit_still_fails_and_says_when(self):
+        self.clock.perf_counter.side_effect = [0, 14.9, 29.9]
+        self.psutil.wait_procs.return_value = ([], [self.child])
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"123 conhost\.exe \(the agent exited 14\.9 s after the stop file; "
+            r"the family then had 15 s\)",
+        ):
+            self.stop(self.run)
+        self.child.kill.assert_called_once_with()
 
     def test_child_alive_at_deadline_still_fails_and_is_cleaned(self):
         self.psutil.wait_procs.return_value = ([], [self.child])
@@ -85,7 +105,7 @@ class HarnessCleanupTests(unittest.TestCase):
             RuntimeError, "left running after the stop: 123 conhost.exe"
         ):
             self.stop(self.run)
-        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=13)
+        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=15)
         self.child.kill.assert_called_once_with()
 
     def test_reused_intermediate_pid_does_not_claim_an_unrelated_process(self):
@@ -100,7 +120,7 @@ class HarnessCleanupTests(unittest.TestCase):
             lambda family, timeout: ([self.child], [alien] if alien in family else [])
         )
         self.assertIn("none left", self.stop(self.run))
-        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=13)
+        self.psutil.wait_procs.assert_called_once_with([self.child], timeout=15)
         alien.kill.assert_not_called()
 
     def test_real_grandchild_is_still_checked(self):
