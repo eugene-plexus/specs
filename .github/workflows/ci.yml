@@ -571,24 +571,25 @@ jobs:
       # Row 78: the real Gemini CLI (npm, pinned) and the real google-genai SDK against the
       # Gemini door, over a real llama.cpp CPU build and a 0.5B model (429 MB, cached by its
       # sha256): the CLI's classifier JSON and turn, a file made by the SDK's upload and
-      # read by a generate call, and a cachedContent used by one. No graphics card.
+      # read by a generate call, and a cachedContent used by one. No graphics card. Both systems.
       - name: Keep the row 78 model between runs
-        if: matrix.shard == 'L1'
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
         uses: actions/cache@v4
         with:
           path: .cache/row78-models
           # The script checks the file's sha256; a new model gets a new name here.
           key: row78 qwen2.5-0.5b-instruct q4_0
+          enableCrossOsArchive: true
       - name: Node for the Gemini CLI (row 78)
-        if: matrix.shard == 'L1'
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
         uses: actions/setup-node@v6
         with:
           node-version: "24"
       - name: The Gemini CLI and SDK through the Gemini door on a real engine (row 78)
-        if: matrix.shard == 'L1'
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
         run: python specs/scripts/row78-gemini-cli-acceptance.py --output .codex-tmp/row78 --models .cache/row78-models
       - name: Keep row 78 evidence
-        if: always() && matrix.shard == 'L1'
+        if: always() && (matrix.shard == 'L1' || matrix.shard == 'W1')
         uses: actions/upload-artifact@v4
         with:
           name: row78-gemini-cli-${{ matrix.shard }}

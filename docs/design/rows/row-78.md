@@ -19,11 +19,12 @@ Lane GW. Cross risk. Size M. Issue: eugene-plexus/specs#150. Follows the first p
   address is refused naming the field.
 - **cachedContents.** create, get, list, patch (`ttl` or `expireTime`) and delete, on `/v1beta`
   and `/v1`. A cache is a store file owned by the caller, of the media type
-  `application/vnd.eugene-plexus.gemini-cache+json`, whose expiry is the cache's expiry: there is
+  `application/vnd.eugene-plexus.gemini-cached-content+json` (reserved: no door takes it from a
+  client), whose expiry is the cache's expiry: there is
   no new gateway storage. `cachedContent` on a generate call prepends the cached `contents`,
   `systemInstruction`, `tools` and `toolConfig` to the request. A request that sets its own
-  `systemInstruction`, `tools` or `toolConfig` beside a cache that holds the same one is refused, naming the field. A cache made
-  for a model that does not resolve to the one the request names is refused too.
+  `systemInstruction`, `tools` or `toolConfig` beside a cache that holds the same one is refused,
+  naming the field. A cache made for a model that does not resolve to the one the request names is refused too.
   `cachedContentTokenCount` is reported only if the engine reports it; it is never computed.
 - **Thought signatures** need no code. The door already carries a part's `thoughtSignature` out
   of a stream and back in on the next turn. A test now pins both client shapes (section 3).
@@ -54,11 +55,20 @@ with fixture bodies; nothing was sent to Google.
   `x-goog-upload-command: upload, finalize` and `x-goog-upload-offset: 0` (more chunks: `upload`,
   the last one `upload, finalize`). It reads `x-goog-upload-status: final` and the File from the
   body `{"file": {...}}`.
-- **The chunk requests carry no key.** The SDK does not repeat `x-goog-api-key` on them, and it
-  does not rewrite the host of `x-goog-upload-url` (checked with an unresolvable host). So the
-  address is the capability: the gateway returns an absolute URL built from the request's own
-  origin, whose token holds the store's upload id and the owner. Another key using that address is
-  "not found". The address is never logged with a key, and `?key=` is stripped as before.
+- **The chunk requests carry no key.** The SDK does not repeat `x-goog-api-key` on them. Whether
+  it follows the address's host depends on where `base_url` is set (measured against a listener
+  whose `start` answered `https://example.invalid/...`): with `base_url` on the client, as nearly
+  everyone sets it, the chunks went to `example.invalid` and failed to resolve; with `base_url`
+  in the upload's own `config.http_options`, `_upload_fd` rewrote the scheme and host and the
+  chunks reached the listener. So the gateway returns an absolute URL built from the request's
+  own origin, which is right in both cases. The address is the capability, and so it is signed:
+  `<store upload id>.<owner>.<mac>`, HMAC-SHA256 under a secret the gateway makes once and keeps
+  private beside its config (as the video handles are). A forged or altered address is "not
+  found" before the store is asked and before a byte of the chunk is read (the body limit checks
+  it first). `upload_id` is cut from logged URLs, as `key` is, and `?key=` is stripped as before.
+- **A finalize may be sent twice.** If the answer to the last chunk is lost, the SDK sends it
+  again. The store now answers a second completion that names no part with the finished file (the
+  same owner and upload), and the door passes that on instead of a 400.
 - **A drift in the SDK.** google-genai 3.x sends snake_case on the wire for some fields:
   `inlineData` has `mime_type` and `fileData` has `file_uri` and `mime_type`. Both spellings are
   read; a part with the two spellings in conflict is refused naming the field.
@@ -89,7 +99,7 @@ with fixture bodies; nothing was sent to Google.
 
 ## 4. Live acceptance
 
-`scripts/row78-gemini-cli-acceptance.py`, on Linux in CI (the Pinned integration job, part L1).
+`scripts/row78-gemini-cli-acceptance.py`, in CI on Linux (part L1) and on Windows (part W1).
 
 - **Stack.** The control root, the agent enrolled with it (which starts the store by itself), the
   inference-driver and the gateway, as row 53 runs them; the backend is a real llama.cpp CPU build
@@ -127,3 +137,25 @@ with fixture bodies; nothing was sent to Google.
 - **Not built:** what the brief did not name (Gemini batches, tuned models, the Live API). A
   file larger than one chunk goes in several: the SDK sends chunks of the size `start` names
   (8 MiB), each under the door's 16 MiB body limit, and the store joins them.
+
+## 6. After the review
+
+Found by the second model, fixed on the branch, each with a test that failed first.
+
+- **The path matcher read `{name:path}` more strictly than the router.** A trailing or a doubled
+  slash (`/v1/cachedContents/<id>/`, `/v1beta/cachedContents//<id>`) matched no template, so the
+  body limit never ran and the whole body was read. `door_paths.matches` now matches what
+  Starlette matches, and `test_door_audit`'s neighbour compares the two on probe paths. The same
+  matcher kept `GET /v1/models/<id>/` out of client admission (older than this row); it no
+  longer does. The 1 MiB JSON limit now says "1 MiB", not the file limit's words.
+- **A cache is "no such file" on the OpenAI and Anthropic doors** for retrieve, delete and
+  content, as it already was in their lists. Their lists step over caches until the page is full.
+- **The cache's media type is reserved.** `/v1/files`, `/v1/uploads` and the Gemini `start`
+  refuse it (any case, any parameters). A cache read for a generate call must parse as a cache
+  and its `contents` must be a list, or the answer is a 400, not a 500; a bad request `contents[n]`
+  is named at the request's own index.
+- **The chunk address is signed** (section 2).
+- **Older stores.** A store from before this row answers a cache's ttl change with 405 and a
+  completion with no part ids with 400 "Bad parts". The door now says "Eugene's store is older
+  than this gateway and cannot do this; update the store" (503) instead of an unrelated error.
+

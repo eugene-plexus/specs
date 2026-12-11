@@ -410,6 +410,11 @@ paths:
         the blob folder and becomes a file. A failed check is a 400 that
         names it, and the upload stays `pending` so the caller can send
         the parts again.
+
+        With `partIds` left out, every part joins, in the order added; and
+        an upload that is already `completed` answers with its `file`
+        again (a client that lost the first answer sends the same call).
+        With `partIds` named, a completed upload is a 400, as before.
       parameters:
         - $ref: '#/components/parameters/Owner'
       requestBody:
