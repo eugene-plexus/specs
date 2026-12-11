@@ -568,6 +568,37 @@ jobs:
       - name: Files kept for their owners only, ended, removed and sabotaged (row 53)
         if: matrix.shard == 'L3' || matrix.shard == 'W3'
         run: python specs/scripts/row53-store-acceptance.py --sabotage
+      # Row 78: the real Gemini CLI (npm, pinned) and the real google-genai SDK against the
+      # Gemini door, over a real llama.cpp CPU build and a 0.5B model (429 MB, cached by its
+      # sha256): the CLI's classifier JSON and turn, a file made by the SDK's upload and
+      # read by a generate call, and a cachedContent used by one. No graphics card.
+      - name: Keep the row 78 model between runs
+        if: matrix.shard == 'L1'
+        uses: actions/cache@v4
+        with:
+          path: .cache/row78-models
+          # The script checks the file's sha256; a new model gets a new name here.
+          key: row78 qwen2.5-0.5b-instruct q4_0
+      - name: Node for the Gemini CLI (row 78)
+        if: matrix.shard == 'L1'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: The Gemini CLI and SDK through the Gemini door on a real engine (row 78)
+        if: matrix.shard == 'L1'
+        run: python specs/scripts/row78-gemini-cli-acceptance.py --output .codex-tmp/row78 --models .cache/row78-models
+      - name: Keep row 78 evidence
+        if: always() && matrix.shard == 'L1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: row78-gemini-cli-${{ matrix.shard }}
+          path: |
+            .codex-tmp/row78/result.json
+            .codex-tmp/row78/engine-requests.json
+            .codex-tmp/row78/cli-stdout.txt
+            .codex-tmp/row78/cli-stderr.txt
+            .codex-tmp/row78/engine.log
+            .codex-tmp/row78/install/*/process.log
       # Row 54: stored responses and conversations, chained and continued for their
       # owner only on two replicas; with the chain read's owner check sabotaged,
       # the isolation check must fail.
