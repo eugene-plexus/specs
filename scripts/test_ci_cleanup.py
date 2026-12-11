@@ -20,6 +20,97 @@ def locked():
     return error
 
 
+class FakeProcess:
+    """The part of a psutil process that ci_cleanup reads."""
+
+    def __init__(self, pid, name, cwd="/elsewhere", exe="/elsewhere/p.exe", args=()):
+        self.pid, self._name, self._cwd, self._exe = pid, name, cwd, exe
+        self._args = list(args)
+        self.killed = False
+
+    def name(self):
+        return self._name
+
+    def cwd(self):
+        if self._cwd is None:
+            raise PermissionError("access denied")
+        return self._cwd
+
+    def exe(self):
+        return self._exe
+
+    def cmdline(self):
+        return self._args
+
+    def kill(self):
+        self.killed = True
+
+
+class HolderTests(unittest.TestCase):
+    root = Path(tempfile.gettempdir()).resolve() / "ep-holder-fixture"
+
+    def test_a_process_with_the_folder_as_its_directory_or_program_is_named(self):
+        by_cwd = FakeProcess(11, "driver.exe", cwd=str(self.root))
+        by_exe = FakeProcess(12, "py.exe", exe=str(self.root / "venv" / "py.exe"))
+        by_args = FakeProcess(13, "python.exe", args=["-m", str(self.root / "x.yaml")])
+        unrelated = FakeProcess(14, "other.exe")
+        unreadable = FakeProcess(15, "system.exe", cwd=None)
+        found = ci_cleanup.holders(
+            self.root, [by_cwd, by_exe, by_args, unrelated, unreadable]
+        )
+        self.assertEqual([item["pid"] for item in found], [11, 12, 13])
+        text = ci_cleanup.describe(found)
+        self.assertIn("pid 11 driver.exe", text)
+        self.assertIn(f"cwd={self.root}", text)
+
+    def test_this_process_is_never_a_holder(self):
+        mine = FakeProcess(os.getpid(), "python.exe", cwd=str(self.root))
+        self.assertEqual(ci_cleanup.holders(self.root, [mine]), [])
+
+    def test_a_holder_that_exits_inside_the_window_passes_and_is_named(self):
+        holder = FakeProcess(21, "driver.exe", cwd=str(self.root))
+        rounds = [[holder], [holder], []]
+        output = io.StringIO()
+        with patch.object(ci_cleanup.time, "sleep"), redirect_stdout(output):
+            ci_cleanup.wait_for_holders(self.root, 30, lambda: rounds.pop(0))
+        self.assertIn("pid 21 driver.exe", output.getvalue())
+        self.assertFalse(holder.killed)
+
+    def test_a_holder_that_stays_fails_names_it_and_is_killed(self):
+        holder = FakeProcess(22, "driver.exe", cwd=str(self.root))
+        with (
+            patch.object(ci_cleanup.time, "sleep"),
+            patch.object(ci_cleanup.time, "perf_counter", side_effect=[0, 31]),
+            redirect_stdout(io.StringIO()),
+        ):
+            with self.assertRaisesRegex(AssertionError, r"pid 22 driver\.exe"):
+                ci_cleanup.wait_for_holders(self.root, 30, [holder])
+        self.assertTrue(holder.killed)
+
+    def test_no_holder_returns_at_once(self):
+        with patch.object(ci_cleanup.time, "sleep") as sleep:
+            ci_cleanup.wait_for_holders(self.root, 30, [])
+        sleep.assert_not_called()
+
+    def test_a_folder_that_stays_locked_names_its_holder(self):
+        directory = Mock()
+        directory.name = tempfile.gettempdir()
+        directory.cleanup.side_effect = locked()
+        owned = Path(directory.name).resolve()
+        holder = FakeProcess(23, "driver.exe", cwd=str(owned))
+        output = io.StringIO()
+        with (
+            patch.object(ci_cleanup.time, "perf_counter", side_effect=[0, 11]),
+            patch.object(
+                ci_cleanup, "holders", return_value=ci_cleanup.holders(owned, [holder])
+            ),
+            redirect_stdout(output),
+        ):
+            with self.assertRaises(PermissionError):
+                ci_cleanup.cleanup(directory, owned)
+        self.assertIn("Held by: pid 23 driver.exe", output.getvalue())
+
+
 class CleanupTests(unittest.TestCase):
     def test_transient_sharing_violation_is_named_then_cleanup_finishes(self):
         directory = Mock(name="temporary directory")

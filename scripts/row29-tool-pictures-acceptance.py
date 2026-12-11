@@ -32,6 +32,8 @@ from pathlib import Path
 import httpx
 import yaml
 
+import ci_wait
+
 HERE = Path(__file__).resolve().parent
 APP = "workbench"
 
@@ -453,27 +455,27 @@ def exercise(work, workbench_ref):
     password = secrets.token_urlsafe(24)
     client = httpx.Client(timeout=40, trust_env=False)
 
-    def wait(check, label, seconds=90):
-        deadline, last = time.perf_counter() + seconds, None
-        while time.perf_counter() < deadline:
-            for name, process in processes.items():
-                assert process.poll() is None, (
-                    f"{name} exited with code {process.returncode}"
-                )
-            try:
-                value = check()
-                if value:
-                    return value
-            except (
-                httpx.HTTPError,
-                KeyError,
-                ValueError,
-                IndexError,
-                StopIteration,
-            ) as exc:
-                last = str(exc)[:400]
-            time.sleep(0.2)
-        raise AssertionError(f"Timed out waiting for {label}: {last}")
+    process_logs = {}
+    # Errors that mean "not yet". Whatever the wait last saw is named on failure.
+    transient = (
+        httpx.HTTPError,
+        KeyError,
+        ValueError,
+        IndexError,
+        StopIteration,
+    )
+
+    def wait(check, label, seconds=90, subject=None, seen=None):
+        return ci_wait.wait_for(
+            check,
+            label,
+            seconds=seconds,
+            processes=processes,
+            logs=process_logs,
+            subject=subject,
+            seen=seen,
+            errors=transient,
+        )
 
     def call(name, method, path, token=None, **kwargs):
         headers = {"Authorization": f"Bearer {token}"} if token else {}
@@ -486,6 +488,7 @@ def exercise(work, workbench_ref):
         directory.mkdir(exist_ok=True)
         log = (directory / "process.log").open("ab")
         logs.append(log)
+        process_logs[name] = directory / "process.log"
         processes[name] = subprocess.Popen(
             [
                 sys.executable,
@@ -505,7 +508,13 @@ def exercise(work, workbench_ref):
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         if name != "mcp":
-            wait(lambda: client.get(urls[name] + "/healthz").status_code == 200, name)
+            seen = {}
+            wait(
+                lambda: ci_wait.observe_health(client, urls[name], seen),
+                name,
+                subject=name,
+                seen=seen,
+            )
 
     try:
         start("fixture")
@@ -659,11 +668,16 @@ def exercise(work, workbench_ref):
         start("site")
         site_id = f"site:{enrolled.site}:pictures"
         seen = {}
+        wait_seen = {}
 
         def site_listed():
             response = browser.get("/api/tools/servers")
             response.raise_for_status()
             seen["listing"] = response.json()
+            wait_seen["last"] = (
+                f"Workbench listed {[(s['id'], s['available']) for s in seen['listing']['servers']]}"
+                f", sitesReason {seen['listing'].get('sitesReason')!r}"
+            )
             assert not seen["listing"].get("sitesReason"), seen["listing"]
             return any(
                 s["id"] == site_id and s["available"]
@@ -672,16 +686,25 @@ def exercise(work, workbench_ref):
 
         def site_contacted():
             response = client.get(urls["site"] + "/healthz")
+            wait_seen["last"] = (
+                f"GET {urls['site']}/healthz answered {response.status_code}: "
+                f"{response.text[:300]}"
+            )
             seen["health"] = response.json()
             assert seen["health"]["site"] == enrolled.site, seen["health"]
             return response.status_code == 200 and seen["health"].get("lastContactAt")
 
         try:
-            wait(site_contacted, "site contact with control")
+            wait(
+                site_contacted,
+                "site contact with control",
+                subject="site",
+                seen=wait_seen,
+            )
             assert approve_site(
                 client, urls["site"], site_dir, me["sub"], site_key
             ) == ["rules.confirm"]
-            wait(site_listed, "site tool listing")
+            wait(site_listed, "site tool listing", subject="site", seen=wait_seen)
         except AssertionError:
             # Say what Workbench listed and what the site and control logged.
             print(

@@ -204,3 +204,13 @@ def test_site_fixture_pins_its_person_and_signs_held_approvals(tmp_path, monkeyp
         report = SiteReport.model_validate(app.state.channel.report())
         assert report.site.owner == me["sub"]
         assert report.site.servers[0].enabled
+
+
+def test_acceptance_waits_name_what_they_observed():
+    # specs#152: "Timed out waiting for site: None" named no cause.
+    source = Path(__file__).with_name("row29-tool-pictures-acceptance.py").read_text(
+        encoding="utf-8"
+    )
+    assert "Timed out waiting for {label}: {last}" not in source
+    row = acceptance()
+    assert row.ci_wait.wait_for.__module__ == "ci_wait"

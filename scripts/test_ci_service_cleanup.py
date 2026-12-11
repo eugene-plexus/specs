@@ -67,6 +67,17 @@ class ServiceCleanupTests(unittest.TestCase):
             self.smoke.wait_for_process_exit(handle)
         handle.Close.assert_called_once_with()
 
+    def test_a_companion_that_outlives_the_service_is_waited_for_by_name(self):
+        import ci_cleanup
+
+        self.assertIs(self.smoke.wait_for_holders, ci_cleanup.wait_for_holders)
+        source = Path(self.smoke.__file__).read_text(encoding="utf-8")
+        exit_wait = source.index("wait_for_process_exit(process_handle)")
+        holder_wait = source.index("wait_for_holders(root)")
+        self.assertLess(exit_wait, holder_wait)
+        # Both run before the folder is removed at the end of the with block.
+        self.assertLess(holder_wait, source.index('print(json.dumps({"service"'))
+
 
 if __name__ == "__main__":
     unittest.main()

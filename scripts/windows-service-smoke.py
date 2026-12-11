@@ -23,7 +23,7 @@ import win32service
 import win32serviceutil
 import win32evtlog
 
-from ci_cleanup import temporary_directory
+from ci_cleanup import temporary_directory, wait_for_holders
 
 
 def open_service_process(name):
@@ -208,6 +208,10 @@ def main():
             finally:
                 if process_handle is not None:
                     wait_for_process_exit(process_handle)
+                # The service process is gone, but a companion it started can
+                # outlive it and hold the folder. Wait for it by name, and fail
+                # naming it if it stays (specs#140).
+                wait_for_holders(root)
     print(json.dumps({"service": name, "removed": True}))
 
 
