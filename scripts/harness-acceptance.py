@@ -443,6 +443,11 @@ class Run:
         clients = console_clients(parent.pid)
         print(f"shutdown console clients: {clients}", flush=True)
         agent_started = parent.create_time()
+        print(
+            "shutdown processes since the agent started: "
+            + processes_since(agent_started, {os.getpid()}),
+            flush=True,
+        )
         (self.root / "stop").touch()
         started = time.perf_counter()
         try:

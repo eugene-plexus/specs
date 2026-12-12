@@ -210,6 +210,26 @@ class HarnessCleanupTests(unittest.TestCase):
         self.assertIn("-NoProfile", message)
         self.assertNotIn("pid 9 ", message)  # older than the agent
 
+    def test_every_stop_prints_what_is_running_beside_the_agent(self):
+        # A passing run must show an extra console client by name too.
+        extra = Mock(pid=888)
+        extra.create_time.return_value = 2.5
+        extra.ppid.return_value = 42
+        extra.name.return_value = "netsh.exe"
+        extra.cmdline.return_value = ["netsh.exe", "advfirewall"]
+        self.psutil.process_iter.return_value = [extra]
+        self.psutil.Error = RuntimeError
+        self.psutil.Process.side_effect = None
+        self.psutil.wait_procs.return_value = ([self.child], [])
+        import io
+        from contextlib import redirect_stdout
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.stop(self.run)
+        self.assertIn("shutdown processes since the agent started: pid 888", out.getvalue())
+        self.assertIn("netsh.exe (parent 42", out.getvalue())
+
     def test_the_console_is_asked_through_a_client_that_is_still_alive(self):
         self.psutil.pid_exists.side_effect = lambda pid: pid == 42
         said = self.run._clients_now("probe 900 clients 123 42")
