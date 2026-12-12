@@ -658,6 +658,12 @@ have. Everything else in `ui-tree-navigation.md` stands.
 
 ### 6.5 The starter set, and the review that keeps it honest
 
+> **Retired by row 80 (2026-12-12, [`rows/row-80.md`](rows/row-80.md)).** The
+> Library no longer ships a reviewed list: it ranks the hub's 30-day
+> downloads at request time and keeps the answer a day. The `starter-review`
+> CLI, its monthly workflow, `starter_models.yaml` and the release gate below
+> ("a starter review under 30 days old") are gone. What follows is history.
+
 Troy took decision #4 on one condition:
 
 > This is something that will quickly grow stale as models continue to
@@ -1227,7 +1233,7 @@ the release. The [guide and blank sheet](../acceptance/hobbyist-sessions.md)
 are prepared; they are not participant evidence.
 
 **What gates the release (decision #13, taken):** S0–S6 and S10, **and
-a starter review under 30 days old with no unresolved verdict (§6.5)**.
+a starter review under 30 days old with no unresolved verdict (§6.5)**. (The starter-review part was retired by row 80, 2026-12-12.)
 S7–S9 are real and can follow; none of them is on the path from install
 to a first token or a connected tool. **▶ AND SINCE 2026-09-17 THIS GATE IS
 UNCHANGED BUT NO LONGER FIRST:** the adversarial review's eight fixes sit in

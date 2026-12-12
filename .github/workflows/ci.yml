@@ -186,8 +186,6 @@ jobs:
           python -m unittest discover -s scripts -p test_hindsight_acceptance.py -v
       - name: Delivery acceptance (isolated repositories and simulated GitHub)
         run: python scripts/delivery-acceptance.py
-      - name: Check CPU proof contract
-        run: python scripts/test_cpu_proof_contract.py
       - name: Compute gates
         id: select
         env:
@@ -483,8 +481,10 @@ jobs:
               subprocess.run([sys.executable, "specs/scripts/run-operations-checks.py"], check=True)
           else:
               print("Pre-operation release pins: legacy compatibility checks still apply; run recovery activates when both consumers are upgraded.")
-      - name: Score the shipped starter set for 8 GB GPU and 16 GB RAM
-        if: (matrix.shard == 'L3' || matrix.shard == 'W3') && needs.plan.outputs.full == 'true'
+      # Row 80: the Library ranks the hub's downloads at request time; a recorded
+      # hub answer on a loopback port, scored for 8 GB GPU / 16 GB RAM, then the hub goes away.
+      - name: Rank a recorded hub answer for 8 GB GPU and 16 GB RAM, then lose the hub (row 80)
+        if: matrix.shard == 'L3' || matrix.shard == 'W3'
         run: python specs/scripts/s10-starter-check.py
       - name: One token module in five repos, and nothing of the shared-key model left
         if: matrix.shard == 'L1' || matrix.shard == 'W3'

@@ -117,3 +117,73 @@ M-L. Not high-risk (no auth, no files deleted), so no second-model
 review. Risks: the hub's listing changing shape (fixtures from a live
 call recorded by the builder, dated); a slow hub on the wizard's path (the
 cache, and a short timeout on the click path with the stale answer).
+
+## 7. What building found
+
+Built 2026-12-12 on branch `r80-design` in specs, library and ui.
+
+**The hub calls and their cost.** A ranking is one listing call:
+`GET /api/models?filter=gguf&sort=downloads&direction=-1&limit=100` with
+`expand[]` for `gguf`, `cardData`, `downloads`, `gated`, `tags` and five more
+(`downloads` is the hub's 30-day count). Then, per class pick, one `tree`
+call and HTTP Range reads of the picked file's GGUF header. Measured live on
+a cold cache, 2026-12-12: 1 listing call (1,655,887 bytes, 0.21 s), 5 tree
+calls, 11 Range reads (75,497,472 bytes: a Qwen header carries its whole
+tokenizer), 2.29 s in all. A later refresh reuses an entry's shape when the
+repo, file and size are unchanged, so it reads no headers. That listing,
+the five trees and the picked headers' KV are the dated fixture
+`library/tests/fixtures/hub-starter-2026-12-12.json`; every unit test and
+`s10-starter-check.py` run on it.
+
+**The click-path wait is 15 s** (`CLICK_PATH_SECONDS`). Past it the request
+answers "still ranking" and the ranking finishes for the next request.
+A failed attempt is not repeated for 60 s, so Home's poll does not hammer
+a hub that is down.
+
+**The cache** is `library-state.starter.json` beside the Library's state
+file, in its data folder. It is written with `write_private_text`: a temp
+file, fsync, `os.replace`, so a crash leaves the old file. It is keyed by
+the hub's address, so one hub's ranking is never served as another's. It
+is new data; nothing is deleted, and no chats move.
+
+**`why`** reads "Most downloaded {class} chat model on {hub} in the last
+30 days: N downloads." The panel's source line reads "Most downloaded on
+{hub}, as of {date}." or, for `starterModelsFile`, "Your own list".
+
+Decisions beyond the calls:
+
+- **Which architectures the caller loads** is a query parameter,
+  `architectures` (comma separated): the Library does not know the
+  machine's llama.cpp build. Home and the panel send the llama.cpp
+  engine's `gguf` `accepts` list. The cache keeps five candidates per class
+  and builds an entry (tree and header) only for a candidate a caller
+  needed, so another build's answer costs no new listing.
+- **A repo with a de-aligned or specialised name is never handed out**,
+  but its downloads count toward its base model. On 2026-12-12 the most
+  downloaded repo naming `Qwen/Qwen3.5-9B` was an abliterated finetune.
+- **A repo with no `base_model`** is its own candidate and can rank. A
+  repo whose `base_model` names several models (a bundle) is excluded.
+- **The single-repo "thin evidence" rule is dropped**: with downloads
+  aggregated by base model, one repo can carry a class.
+- **Split quants are never picked** (one download, one file).
+- **Active parameters of a MoE** come from the header's KV (`expert_count`,
+  `expert_used_count`, the feed-forward widths), not from a byte ratio,
+  which said 4.9B for a 2.67B-active model.
+- **The 70B class is empty** in the top 100 GGUF repos of 2026-12-12. The
+  listing is not paged further; a class with no candidate is left out.
+- **The wire drops `reviewed`, `reviewedDaysAgo`, `engine` and
+  `cpuProof`** and gains `rankedAt`, `hub`, `hubReachable` and
+  `openLicense`; `source` is `hub` or `configured`.
+  `starterCpuFloorTokensPerSecond` became `starterCpuMaxFileGiB`
+  (default 5, 1 to 64).
+- **The release acceptance's 8B workload** (`s10-acceptance.py`) and LS2's
+  D6 now read the last shipped 8B entry from
+  `specs/scripts/fixtures/starter-gemma-4-e4b.yaml` as a configured list,
+  so neither depends on what the live hub ranks that day.
+  `starter-set-acceptance.sh` is archived; the CPU proof contract test is
+  deleted.
+- **The 8 GB GPU / 16 GB RAM pick** on the recording is the 30B MoE
+  (`Qwen/Qwen3.6-35B-A3B`) with its experts in RAM, as with the shipped
+  list (A3c); with no GPU and 16 GB it is the 4B by the size rule.
+  `s10-starter-check.py` now runs on every CI run (it takes under a
+  second).

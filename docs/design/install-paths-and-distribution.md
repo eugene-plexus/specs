@@ -592,7 +592,8 @@ order is complete.**
 [`release-roadmap.md`](release-roadmap.md), which owns that work and is the
 order from here. 9b's two failing checks — the `dist` branch rebuilt from the
 `main` commit being pinned, and a starter review under thirty days old with no
-unresolved `REPLACE` or `REVIEW` — are **restated in the roadmap's release-gate
+unresolved `REPLACE` or `REVIEW` (retired by row 80, 2026-12-12: the starter
+set is ranked live) — are **restated in the roadmap's release-gate
 paragraph (§9)**, which is where they now live; `hobbyist-ux.md` §6.5 remains
 their reasoning. Keeping a second copy here was how *"step 9 is the release"*
 came to be cited in three documents as though it were a schedule.

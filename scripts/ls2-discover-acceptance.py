@@ -20,7 +20,10 @@ files from that same fake hub; no model weights or engines are started.
       read, so MLX is told from vLLM before anything is downloaded;
   D5  a plain folder's detail: vLLM may run it, and its SentencePiece
       tokenizer comes with the download (design doc section 7);
-  D6  the starter set carries facts, and the installed build runs it.
+  D6  the starter set carries facts, and the installed build runs it. Row 80
+      ranks the set from the live hub, which this fake hub does not mimic
+      (s10-starter-check.py does); here the Library is given its own list,
+      the 8B entry the release acceptance uses.
   D7  a Kev candidate downloads every checkpoint file and scans as Kev.
 
 Clears every ambient EUGENE_PLEXUS_* variable, so it is safe beside a live
@@ -318,6 +321,11 @@ def main() -> int:
                 {
                     "logLevel": "INFO",
                     "modelRoots": [str(models)],
+                    "starterModelsFile": str(
+                        Path(__file__).resolve().parent
+                        / "fixtures"
+                        / "starter-gemma-4-e4b.yaml"
+                    ),
                     "catalogueSources": [
                         {
                             "id": "huggingface",
