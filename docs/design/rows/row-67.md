@@ -403,7 +403,9 @@ What was built:
   it; the measured `master-1206-baf0da0` predates it). So the profile keeps
   its stored values (`at_runtime`, `immediately`, `auto`), and the agent
   spells them as the installed build does (`lora_apply_word`, from the build
-  tag): `forward` and `merge` from build 1217, the old names before it and
+  tag: the recorded version, else the folder Eugene installed it in, because
+  `sd-server --version` of a release build prints `version unknown, commit
+  <sha>` and a runtime that names its binary by path has no version): `forward` and `merge` from build 1217, the old names before it and
   for a build whose version is not a release tag (every build to date takes
   them). The field's `unsetMeans` names both spellings. The new docs also
   say `merge` "can reduce memory usage" and processes a few weights at a time

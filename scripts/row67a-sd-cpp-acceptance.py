@@ -232,6 +232,7 @@ class Run:
         self.supervisor = RuntimeSupervisor(get_config=self.config.get)
         self.port = free_port()
         self.binary = build.binary
+        self.build_tag = str(build.version)
         self.specs: list[Any] = []
         self.base = f"http://127.0.0.1:{self.port}"
 
@@ -580,8 +581,12 @@ async def checks(run: Run) -> None:
     assert "--autodl" not in argv, argv
     assert "--lora-model-dir" not in argv, argv
     assert argv.count("--lora-apply-mode") == 1, argv
-    # The build's own name for it: `forward` from master-1217, `at_runtime` before.
-    assert argv[argv.index("--lora-apply-mode") + 1] in ("at_runtime", "forward"), argv
+    # The build's own name for it: `forward` from master-1217 (upstream bdf4642 renamed the
+    # modes there), `at_runtime` before. The runtime names the binary by path, so the agent
+    # reads the build from the folder Eugene installed it in.
+    number = int(run.build_tag.split("-")[1])
+    expected = "forward" if number >= 1217 else "at_runtime"
+    assert argv[argv.index("--lora-apply-mode") + 1] == expected, (run.build_tag, argv)
     roots = [argv[i + 1] for i, word in enumerate(argv) if word == "--model-dir"]
     own = Path(roots[0])
     assert own.resolve() != run.model.parent.resolve(), "--model-dir is the model's folder"
