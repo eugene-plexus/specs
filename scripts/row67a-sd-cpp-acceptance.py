@@ -38,7 +38,8 @@ Checks:
 12. (67a-4) a LoRA outside every Library folder, even one the Library lists, is refused by the
     driver before sd-server is asked (the driver's words, not sd-server's "read denied");
 13. (library#28) the profile sets no LoRA apply mode, so the launch line carries
-    `--lora-apply-mode at_runtime` and the engine's log says it applied the LoRA at runtime.
+    `--lora-apply-mode at_runtime` and the engine's log says it applied the LoRA at runtime
+    ("apply lora at runtime" in master-1206, "LoRA apply mode: forward" in master-1233).
 
 The LoRA is pbarbarant/sd-sonio `pytorch_lora_weights_healthy.safetensors` (MIT, 3.4 MB, made
 for stabilityai/sd-turbo), pinned by revision and sha256. The stand-in agent answers the
@@ -527,11 +528,16 @@ async def gateway_checks(run: Run, driver: str) -> None:
                 line.strip() for line in tail.splitlines() if "lora" in line.lower()
             ][-12:]
             # library#28: the profile sets no apply mode, so Eugene starts sd-server with
-            # `at_runtime` and the engine says it applied the LoRA that way (lora.cpp:
-            # "apply lora at runtime"), not by merging a copy into the weights.
+            # `at_runtime` and the engine says it applied the LoRA that way, not by merging
+            # a copy into the weights. The wording moved with upstream: master-1206 logs
+            # "apply lora at runtime" / "apply lora immediately"; master-1233 renamed the
+            # modes and logs "LoRA apply mode: forward" / "LoRA apply mode: merge", and still
+            # reads `at_runtime` and `immediately` as aliases of them.
             engine_log = tail.lower()
-            assert "apply lora at runtime" in engine_log, found["loraEngineLines"]
-            assert "apply lora immediately" not in engine_log, found["loraEngineLines"]
+            runtime_words = ("apply lora at runtime", "lora apply mode: forward")
+            merge_words = ("apply lora immediately", "lora apply mode: merge")
+            assert any(w in engine_log for w in runtime_words), found["loraEngineLines"]
+            assert not any(w in engine_log for w in merge_words), found["loraEngineLines"]
             record["11 a request's LoRA in the Library folder gives a PNG through the gateway"] = (
                 "passed"
             )

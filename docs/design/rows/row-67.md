@@ -407,9 +407,16 @@ What was built:
   without the library it adds the same term to its file-size estimate. The
   reason names the LoRA files and how they are counted.
 - *CI:* `row67a-sd-cpp-acceptance.py` asserts the launch line has
-  `--lora-apply-mode at_runtime` and that the engine's log says
-  `apply lora at runtime` (and not `apply lora immediately`) after a request
-  with a LoRA.
+  `--lora-apply-mode at_runtime` and that the engine's log says the LoRA was
+  applied at runtime (and not merged) after a request with a LoRA. CI
+  installs the newest build, and upstream renamed the modes between
+  `master-1206-baf0da0` and `master-1233-571e42f`: the log line went from
+  `apply lora at runtime` to `LoRA apply mode: forward`, `merge` replaced
+  `immediately`, and `forward` replaced `at_runtime` in the help. The first
+  CI run on `master-1233` failed on the old wording only; the engine still
+  reads `at_runtime` and `immediately` as aliases (`str_to_lora_apply_mode`),
+  so Eugene's spellings work on both builds, and the check accepts both
+  wordings.
 
 Call LORA-APPLY, answered (Troy, 2026-12-12): `at_runtime` is the default. A profile that relied on
 merge speed keeps it by choosing "Merge into the weights". Nothing is deleted
