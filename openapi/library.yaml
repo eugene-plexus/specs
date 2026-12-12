@@ -1307,6 +1307,24 @@ paths:
             type: integer
             minimum: 1
           description: "With `fitModel=image`: images made at once. Absent: 1."
+        - name: loraBytes
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+          description: |
+            With `fitModel=image`: the summed file size of the LoRA stack a
+            profile loads (library#28). Absent or 0: no LoRA. How the
+            engine applies it (`loraApplyMode`) decides what the stack costs
+            in card memory; `notes` names the term.
+        - name: loraApplyMode
+          in: query
+          schema:
+            $ref: '#/components/schemas/ImageLoraApplyMode'
+          description: |
+            With `fitModel=image` and `loraBytes`: how stable-diffusion.cpp
+            applies the stack (`--lora-apply-mode`). Absent: `at_runtime`,
+            what Eugene starts the engine with when the profile sets none.
         - name: kvCacheType
           in: query
           schema:
@@ -6737,6 +6755,28 @@ components:
             is the only honest answer in a deployment where the GPU is
             in a different building — and a UI should say which machine
             a verdict is about.
+
+    ImageLoraApplyMode:
+      type: string
+      enum:
+        - auto
+        - immediately
+        - at_runtime
+      description: |
+        How stable-diffusion.cpp applies a LoRA (`--lora-apply-mode`), and so
+        what a LoRA stack costs in card memory (library#28, measured on an
+        RTX 5090, build master-1206-baf0da0).
+
+        - `at_runtime`: the LoRA is applied to each picture. It costs about
+          the LoRA files' size and does not grow. A picture with a LoRA takes
+          0.2 to 0.5 s longer at 512 px.
+        - `immediately`: the LoRA is merged into a copy of every weight it
+          touches, and the copy stays until the engine stops. One copy costs
+          up to the model's own weights, and each other stack or weight makes
+          another copy. The engine's memory limit caps this by evicting
+          copies, which is slower, not a failure.
+        - `auto`: the engine's own choice. It merges unquantized weights and
+          applies a quantized (GGUF) model's LoRA at runtime.
 
     KvCacheType:
       type: string
