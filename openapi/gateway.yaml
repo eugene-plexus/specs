@@ -14438,8 +14438,7 @@ components:
       description: The `params` of a `tools/call`; other methods carry the protocol's own.
       properties:
         name:
-          type: string
-          enum: [list_models, model_status, ask_model, embed]
+          $ref: '#/components/schemas/McpToolName'
         arguments:
           oneOf:
             - $ref: '#/components/schemas/McpModelStatusArguments'
@@ -14448,6 +14447,10 @@ components:
             - type: object
               maxProperties: 0
       additionalProperties: true
+
+    McpToolName:
+      type: string
+      enum: [list_models, model_status, ask_model, embed]
 
     McpToolCallResult:
       type: object
@@ -14634,15 +14637,19 @@ components:
           minLength: 1
           maxLength: 512
         input:
-          oneOf:
-            - type: string
-              minLength: 1
-            - type: array
-              minItems: 1
-              maxItems: 256
-              items:
-                type: string
-                minLength: 1
+          $ref: '#/components/schemas/McpEmbedInput'
+
+    McpEmbedInput:
+      description: One text, or up to 256 texts.
+      oneOf:
+        - type: string
+          minLength: 1
+        - type: array
+          minItems: 1
+          maxItems: 256
+          items:
+            type: string
+            minLength: 1
 
     McpEmbedResult:
       type: object
