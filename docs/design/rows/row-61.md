@@ -119,10 +119,34 @@ depends on the build (checked against the managed build's `/props`).
   `{model id, name}`: a runtime and its node need the path, as for every
   other part of a launch, and vLLM needs the rank (`--max-lora-rank`,
   rounded up to a rank vLLM accepts).
-- **Not built here:** fit does not yet count an adapter's file size; the
-  agent does not yet read vLLM's `/v1/models` back into
-  `Runtime.adapters` (its `loaded` stays unknown); a vLLM runtime in a
-  container may need the adapter folders mounted.
+- **Not built here:** the agent does not yet read vLLM's `/v1/models`
+  back into `Runtime.adapters` (its `loaded` stays unknown); a vLLM
+  runtime in a container may need the adapter folders mounted.
+- **Fit counts adapters now (follow-up `r61-fit`).** The Library has no
+  profile-level fit: `GET /v1/models/{id}/fit` measures a model, and the
+  agent's admission is the one place that reads a profile's launch (as
+  for speculative decoding, whose companion the model's fit excludes and
+  admission adds). So `admission.py` adds each adapter's file size,
+  sized where the node opens it, to what the launch requires; for
+  llama.cpp it also comes off the budget the Library is asked about, so
+  `maxContextLength` agrees. The reason names each adapter with its size
+  and the total ("Adapters add 1.5 GiB: shakespeare (1.0 GiB), pirate
+  (0.5 GiB)"), and an adapter that cannot be sized is a warning, counted
+  as 0. Test: `test_admission.py::test_a_profiles_adapters_add_their_file_size`.
+  - **vLLM uses the file size too, not its slot arithmetic.** In v0.35.0
+    (`vllm/lora/layers/base_linear.py`) each LoRA-able linear layer
+    holds `max_loras` x `max_lora_rank` slots allocated up front in
+    `lora_dtype`, inside the `gpu_memory_utilization` share. That is
+    `count x largest rank` over every such layer of the model, which
+    needs the model's layer sizes (and its architecture's LoRA-able
+    modules). For adapters of one rank over all linear layers it equals
+    the adapters' own size, so the file size stands in; adapters of
+    mixed ranks, or fewer target modules, make it an under- or
+    over-count. The share is fixed, so adapters change the verdict only
+    when the model, its cache and the adapters together pass the share
+    (`no`, as the weights alone would).
+  - Image-model LoRAs are not counted (library#28 waits for GPU
+    measurements).
 
 ### Fixture
 
