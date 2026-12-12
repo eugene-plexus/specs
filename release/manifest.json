@@ -6,10 +6,10 @@
     "agent": "c6c76200cde57cbb54e613ca676b9f121cedb9c0",
     "control": "147fdea3d35543ffcd1f4867be959b3840712252",
     "gateway": "e922ea1e555c5ad667a8ae169cc9124baa3625ad",
-    "library": "7aa6ccafa60139384ad5ba7294f35f1ae4225e6e",
+    "library": "dc9b78b96a94f53df74fb5e4655eca6c3526fc02",
     "store": "23f8106c4a70185d34c884162da4d5c7fccefe83",
     "tool-driver": "c10d4786907a0a79a60abe7880744c817fa21b58",
-    "ui": "d30b33372a6e3e3866ae0e3c553a511f6855ae5e",
+    "ui": "03ecc74c187680d1bc9c7d9bfc595437105a3674",
     "inference-driver": "78113edbe8be2076d5462e1d9e194689d72d2304"
   },
   "dependenciesSha256": "51eff13a14bc6dc31446aa03bd2e3683f887fa3c34f083dfbf86e1a1eee44def",
