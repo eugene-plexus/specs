@@ -618,6 +618,10 @@ tags:
     description: |
       Stored responses and conversations kept for their owner by the
       install's store (row 54), in OpenAI's shapes.
+  - name: mcp
+    description: |
+      Eugene's own MCP server (row 79): list and ask the models a key may
+      use, from an agent that speaks the Model Context Protocol.
   - name: admin
     description: Inspect and manage the running gateway.
   - name: config
@@ -5898,6 +5902,124 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OpenAIErrorResponse'
+
+  /mcp:
+    post:
+      tags: [mcp]
+      operationId: postMcp
+      summary: Eugene's own MCP server (row 79), Streamable HTTP, stateless.
+      security:
+        - bearerAuth: []
+      description: |
+        A Model Context Protocol server on the gateway's own port, for an
+        agent such as Antigravity, Gemini CLI or Claude Code that adds it
+        once with a client key. It reads and asks; it never configures.
+
+        **The same front door as `POST /v1/chat/completions`.** The
+        credential (a client key, a person's sign-in with an app key, or an
+        operator session) is checked from the headers before any byte of
+        the body is read, on every spelling the router serves (`/mcp%0A`)
+        and for every method. The body limit is 1 MiB. A refusal is the
+        front door's `Problem` (401 `Missing token`, `Invalid token`,
+        `Key revoked`, ...).
+
+        **Stateless.** No session is held: `Mcp-Session-Id` is never set,
+        a restart loses nothing, and two gateways need no shared state. A
+        request answers as `text/event-stream` (one JSON-RPC response,
+        after any `notifications/progress`), so the client's `Accept` must
+        name both `application/json` and `text/event-stream`, as the
+        protocol requires.
+
+        Tools (`tools/list`, `tools/call`):
+
+        * `list_models` (no arguments): the models this key may use, as
+          `GET /v1/models` lists them for it, with each one's state.
+          Result: `McpModelList`.
+        * `model_status` (`McpModelStatusArguments`): one model in detail.
+          Result: `McpModelStatus`.
+        * `ask_model` (`McpAskModelArguments`): a prompt to a named model,
+          and its whole answer. Result: `McpAskModelResult`.
+        * `embed` (`McpEmbedArguments`): embeddings from a named model.
+          Result: `McpEmbedResult`.
+
+        **Nothing a key cannot do through the OpenAI door.** `ask_model` and
+        `embed` are served by `POST /v1/chat/completions` and
+        `POST /v1/embeddings` themselves, in the gateway's own process,
+        with the caller's credential: the routing table, the key's model
+        policy, its rate, concurrency and budget, and the gateway's
+        parameters all apply, and are counted, as for a client of those
+        doors. The reads are `GET /v1/models` for the caller. A refusal is
+        a tool result with `isError: true`, its text the door's own
+        message, and its `structuredContent` an `McpToolError` carrying
+        the door's status and words.
+
+        **What a key sees** (R79-C2): models, their state, their context
+        length, what they serve, and the serving machine's label. Never an
+        address, a path, another key, a person or a setting: an engine's
+        failure is passed on with addresses and folders cut out.
+
+        **Progress.** A `tools/call` of `ask_model` that carries
+        `_meta.progressToken` gets the answer's text as it arrives, in
+        `notifications/progress` (`message` holds the new text). The tool
+        result is still the whole answer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpMessage'
+      responses:
+        '200':
+          description: |
+            The JSON-RPC response, as one `text/event-stream` event
+            (preceded by any progress notifications for its request). Each
+            event's `data` is one `McpMessage`.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '202':
+          description: A notification or a response from the client, accepted.
+        '400':
+          description: |
+            Not a JSON-RPC message, or a query string on the address (the
+            key goes in the `Authorization` header, never in a URL).
+        '401':
+          $ref: 'components/common.yaml#/components/responses/Problem'
+        '406':
+          description: The `Accept` header does not name both media types.
+        '413':
+          description: The body is larger than 1 MiB.
+        '503':
+          description: The gateway is starting or stopping. Try again in a moment.
+    get:
+      tags: [mcp]
+      operationId: getMcp
+      summary: No server stream here; 405.
+      security:
+        - bearerAuth: []
+      description: |
+        A stateless server opens no stream for server-initiated messages,
+        so this answers 405 with `Allow: POST`, as the protocol permits.
+        The credential is checked first.
+      responses:
+        '401':
+          $ref: 'components/common.yaml#/components/responses/Problem'
+        '405':
+          description: Only POST is served.
+    delete:
+      tags: [mcp]
+      operationId: deleteMcp
+      summary: No session to end; 405.
+      security:
+        - bearerAuth: []
+      description: |
+        A stateless server holds no session, so there is nothing to end:
+        405 with `Allow: POST`. The credential is checked first.
+      responses:
+        '401':
+          $ref: 'components/common.yaml#/components/responses/Problem'
+        '405':
+          description: Only POST is served.
 
   /v1/admin/drivers:
     get:
@@ -14287,3 +14409,278 @@ components:
         type:
           type: string
           const: file_deleted
+
+    # ---- Row 79: Eugene's own MCP server at /mcp --------------------------
+
+    McpMessage:
+      type: object
+      description: |
+        One JSON-RPC 2.0 message of the Model Context Protocol. The protocol's
+        own schema governs its fields; the gateway names only the version.
+      required: [jsonrpc]
+      properties:
+        jsonrpc:
+          type: string
+          const: '2.0'
+        id:
+          type: ['string', 'integer', 'null']
+        method:
+          type: string
+          description: '`initialize`, `tools/list`, `tools/call`, `ping`, or a notification.'
+        params:
+          $ref: '#/components/schemas/McpToolCallParams'
+        result:
+          $ref: '#/components/schemas/McpToolCallResult'
+      additionalProperties: true
+
+    McpToolCallParams:
+      type: object
+      description: The `params` of a `tools/call`; other methods carry the protocol's own.
+      properties:
+        name:
+          type: string
+          enum: [list_models, model_status, ask_model, embed]
+        arguments:
+          oneOf:
+            - $ref: '#/components/schemas/McpModelStatusArguments'
+            - $ref: '#/components/schemas/McpAskModelArguments'
+            - $ref: '#/components/schemas/McpEmbedArguments'
+            - type: object
+              maxProperties: 0
+      additionalProperties: true
+
+    McpToolCallResult:
+      type: object
+      description: |
+        The `result` of a `tools/call`. `structuredContent` is the tool's
+        result, or an `McpToolError` when `isError` is true; `content` holds
+        the same as text for a client that reads only text.
+      properties:
+        isError:
+          type: boolean
+        structuredContent:
+          oneOf:
+            - $ref: '#/components/schemas/McpModelList'
+            - $ref: '#/components/schemas/McpModelStatus'
+            - $ref: '#/components/schemas/McpAskModelResult'
+            - $ref: '#/components/schemas/McpEmbedResult'
+            - $ref: '#/components/schemas/McpToolError'
+      additionalProperties: true
+
+    McpModelState:
+      type: string
+      enum: [ready, asleep, loading, unavailable]
+      description: |
+        `ready`: a request is served now. `asleep`: stopped, and a request
+        starts it (it waits for the load). `loading`: starting, or
+        restarting on a new build. `unavailable`: nothing serves it now
+        (`model_status` says why when the engine said).
+
+    McpModel:
+      type: object
+      description: One model a key may use, as `list_models` gives it.
+      required: [id, state, serves, local]
+      properties:
+        id:
+          type: string
+          description: What to pass as `model` to `ask_model` or `embed`, as `GET /v1/models` spells it.
+        state:
+          $ref: '#/components/schemas/McpModelState'
+        contextLength:
+          type: ['integer', 'null']
+          description: The smallest context of its backends, in tokens. Null when no backend says.
+        serves:
+          type: array
+          items: {type: string}
+          description: |
+            What it can be asked for, as `x_eugene_plexus.surfaces` on
+            `GET /v1/models` names it: `chat` for `ask_model`, `embeddings`
+            for `embed`, and the others (`image`, `speech`, ...).
+        local:
+          type: boolean
+          description: |
+            True only when every backend of the model confirms inference on a
+            machine of this install, so what is sent to it stays there.
+
+    McpModelList:
+      type: object
+      required: [models]
+      properties:
+        models:
+          type: array
+          items: {$ref: '#/components/schemas/McpModel'}
+
+    McpModelStatusArguments:
+      type: object
+      required: [model]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 512
+
+    McpMachine:
+      type: object
+      description: One machine that serves the model, by the label the console shows.
+      required: [machine, state, loaded]
+      properties:
+        machine:
+          type: string
+          description: The machine's label, else its name. Never an address.
+        state:
+          type: string
+          description: |
+            The engine's state as its agent reports it (`ready`, `stopped`,
+            `starting`, `loading`, `draining`, `failed`, ...), or `ready` for
+            a provider account, which has no engine of ours.
+        loaded:
+          type: boolean
+          description: Whether the model is in memory there and answers now.
+
+    McpModelStatus:
+      type: object
+      required: [id, state, serves, local, machines]
+      properties:
+        id:
+          type: string
+        state:
+          $ref: '#/components/schemas/McpModelState'
+        contextLength:
+          type: ['integer', 'null']
+        serves:
+          type: array
+          items: {type: string}
+        local:
+          type: boolean
+        machines:
+          type: array
+          items: {$ref: '#/components/schemas/McpMachine'}
+        lastFailure:
+          type: ['string', 'null']
+          description: |
+            The engine's own words for its latest failure (a spawn error, an
+            exit, a readiness check that never passed), with addresses and
+            folders cut out. Null when none is recorded.
+
+    McpFile:
+      type: object
+      required: [name, text]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        text:
+          type: string
+
+    McpAskModelArguments:
+      type: object
+      required: [model, prompt]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 512
+        prompt:
+          type: string
+          minLength: 1
+        system:
+          type: string
+          description: System text, sent before the prompt.
+        files:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/McpFile'}
+          description: Files as text, sent with the prompt, each under its name.
+        max_tokens:
+          type: integer
+          minimum: 1
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+
+    McpUsage:
+      type: object
+      properties:
+        promptTokens:
+          type: ['integer', 'null']
+        completionTokens:
+          type: ['integer', 'null']
+
+    McpAskModelResult:
+      type: object
+      required: [model, text]
+      properties:
+        model:
+          type: string
+          description: The model that answered (a role or an alias names the one it reached).
+        text:
+          type: string
+        finishReason:
+          type: ['string', 'null']
+          description: The chat door's `finish_reason`, such as `stop` or `length`.
+        usage:
+          oneOf:
+            - $ref: '#/components/schemas/McpUsage'
+            - type: 'null'
+
+    McpEmbedArguments:
+      type: object
+      required: [model, input]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 512
+        input:
+          oneOf:
+            - type: string
+              minLength: 1
+            - type: array
+              minItems: 1
+              maxItems: 256
+              items:
+                type: string
+                minLength: 1
+
+    McpEmbedResult:
+      type: object
+      required: [model, dimensions, embeddings]
+      properties:
+        model:
+          type: string
+        dimensions:
+          type: integer
+        embeddings:
+          type: array
+          items:
+            type: array
+            items: {type: number}
+          description: One vector for each input, in the order given.
+        usage:
+          oneOf:
+            - $ref: '#/components/schemas/McpUsage'
+            - type: 'null'
+
+    McpToolError:
+      type: object
+      description: |
+        Why a tool did not run, as the door that serves it answered: the
+        same status and words a client of `POST /v1/chat/completions` or
+        `POST /v1/embeddings` gets for the same request.
+      required: [status, message]
+      properties:
+        status:
+          type: integer
+        type:
+          type: ['string', 'null']
+          description: The door's `error.type`.
+        code:
+          type: ['string', 'null']
+          description: The door's `error.code`, such as `rate_limited` or `insufficient_quota`.
+        message:
+          type: string
+        retryAfterSeconds:
+          type: ['integer', 'null']
+          description: The door's `Retry-After`, when it gave one.
