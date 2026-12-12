@@ -41,6 +41,9 @@ PINNED_STEPS = {
     "Node for the Gemini CLI (row 78)": (EVERY, "both"),
     "row78-gemini-cli-acceptance.py": (EVERY, "both"),
     "Keep row 78 evidence": ("always", "both"),
+    # Row 79: Eugene's MCP server at /mcp on row 78's engine and model, sabotaged.
+    "row79-mcp-acceptance.py": (EVERY, "both"),
+    "Keep row 79 evidence": ("always", "both"),
     # Row 12 (2026-11-15): Prometheus /metrics, a scrape key and an OTLP export.
     "row12-metrics-acceptance.py": (EVERY, "linux"),
     "Keep row 20 CPU evidence": ("always", "linux"),

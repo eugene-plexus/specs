@@ -625,6 +625,23 @@ jobs:
             .codex-tmp/row78/cli-stderr.txt
             .codex-tmp/row78/engine.log
             .codex-tmp/row78/install/*/process.log
+      # Row 79: Eugene's own MCP server at the gateway's /mcp, on row 78's engine and model:
+      # the official MCP SDK lists the models, asks one and is refused for a model outside
+      # its key's policy as the chat door refuses it; Gemini CLI adds and connects to it;
+      # then a gateway that admits every key, which the refusal checks must catch.
+      - name: Eugene's MCP server at /mcp, refused outside a key's policy, and sabotaged (row 79)
+        if: matrix.shard == 'L1' || matrix.shard == 'W1'
+        run: python specs/scripts/row79-mcp-acceptance.py --output .codex-tmp/row79 --models .cache/row78-models --sabotage
+      - name: Keep row 79 evidence
+        if: always() && (matrix.shard == 'L1' || matrix.shard == 'W1')
+        uses: actions/upload-artifact@v4
+        with:
+          name: row79-mcp-${{ matrix.shard }}
+          path: |
+            .codex-tmp/row79/result.json
+            .codex-tmp/row79/gemini-cli.txt
+            .codex-tmp/row79/engine.log
+            .codex-tmp/row79/install/*/process.log
       # Row 54: stored responses and conversations, chained and continued for their
       # owner only on two replicas; with the chain read's owner check sabotaged,
       # the isolation check must fail.

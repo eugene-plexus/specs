@@ -98,3 +98,95 @@ key's policy. A sabotage run admits every key and must fail.
 M-L, about 2 days. Risks: a second way in that drifts from the OpenAI
 door's admission (prevented by calling the same functions, and the test
 that compares them); MCP SDK churn (pin it as Workbench does).
+
+## 8. The agy measurement (2026-12-11)
+
+Antigravity CLI 1.5.26 (`%LOCALAPPDATA%\agy\bin\agy.exe`), run in a
+temporary home (`USERPROFILE`, `HOME`, `APPDATA` and `LOCALAPPDATA` set to a
+scratch folder), so Troy's sign-in and settings files were not read or
+changed. Every `EUGENE_PLEXUS_*` variable was cleared. A recording listener
+on `127.0.0.1:18791` showed the wire; a gateway built from this row's
+branch (dev mode, a stand-in driver on `role:chat`) answered on
+`127.0.0.1:18792`.
+
+**Result: agy does accept a custom model endpoint, through the Gemini API.**
+
+- `modelProvider: "gemini"` in agy's settings (the user file
+  `~/.gemini/antigravity-cli/settings.json`, or a file for one session with
+  `agy --settings <file>`), with `GEMINI_API_KEY` and
+  `GOOGLE_GEMINI_BASE_URL=<origin>` in the environment, makes agy send
+  `POST /v1beta/models/<name>:streamGenerateContent?alt=sse` to that origin,
+  with the key in `x-goog-api-key`. Each turn is about 42 KB: agy's own
+  system prompt and its tools.
+- agy asks only for Gemini model names. Its default is
+  `gemini-3.1-pro-preview`; `--model gemini-4-neon-low` sends
+  `gemini-4-neon`. Any other `--model` is refused ("not recognized as a
+  known model or custom model"). `customModels` is "an unknown setting" in
+  a `--settings` file, and guessed shapes in the user file were not
+  recognised.
+- End to end, agy reached this row's gateway through the Gemini door and
+  printed the stand-in's answer. On an install, the Gemini name reaches
+  `role:chat` unless the person maps it under Settings → Gateway → Gemini
+  model names, and the model needs a context larger than about 16,000
+  tokens for agy's turn.
+- The Antigravity SDK was not measured separately: agy is its CLI, and the
+  settings above are agy's.
+
+So the console has a recipe for agy ("Antigravity CLI": the two variables
+and `{"modelProvider": "gemini"}`), and the plugin stays the way to keep
+agy on Google's models and hand work to the person's own.
+
+**One request went to Google during the measurement.** A guessed model
+form, `--model gemini-api://127.0.0.1:18791/models/qwen-local`, was misread
+by agy: it sent `POST https://generativelanguage.googleapis.com/v1beta/models/127.0.0.1:18791/models/qwen-local:streamGenerateContent`
+with the dummy key `eugene-dummy-key` and the prompt "Say hello", and got
+404. It carried no data of Troy's (temporary home, dummy key, a fixed
+prompt). No further guessed forms were tried. agy's binary holds the
+message "URL must not include a port", so `gemini-api://` model URLs
+cannot name a gateway on a port.
+
+**The plugin.** `agy plugin validate --strict` passes the zip the console
+makes (a note only: no logo). `agy plugin install <folder>` installs it
+(one skill, one MCP server), and an agy run connected to the gateway's
+`/mcp` (initialize, the tool list, notifications) in the temporary home.
+agy's plugin loader takes `serverUrl` or `url` for Streamable HTTP and
+ignores `httpUrl`.
+
+## 9. What building found
+
+- **Gemini CLI 0.73.0 writes `url` with `type: "http"`**, not `httpUrl`,
+  when `gemini mcp add --transport http` adds a server, and calls `httpUrl`
+  deprecated when both are present. Both are Streamable HTTP. The console's
+  recipe keeps `httpUrl`, which every Gemini CLI version reads that way (an
+  older one reads a bare `url` as SSE), and offers the command as the other
+  way. The acceptance connects both on the pinned CLI.
+- **MCP 2.3 uses `httpx2`**, not `httpx`, for its client; the acceptance's
+  client is built on it as Workbench's tests are.
+- **The authority checks a key's model list too** (control's
+  `client_admission`, at check and acquire). A gateway whose own model check
+  is off still refuses `ask_model` for a model outside the key's list, so
+  the sabotage turns both off: the gateway's check, and the authority's
+  403 for a model.
+- **The model's tools reach the routing table in process**: each tool calls
+  the gateway's own app (`GET /v1/models`, `POST /v1/chat/completions`,
+  `POST /v1/embeddings`) with the caller's credential headers only, so the
+  admission, routing and refusals are the doors' own, and the metrics record
+  the inner door's path.
+
+## 10. Defaults built
+
+- R79-C1 and R79-C2 as written in §6.
+- `/mcp` is not cross-origin: no CORS headers, so a web page cannot call it
+  with a person's key from a browser. MCP clients are programs.
+- Stateless Streamable HTTP; `GET` and `DELETE` answer 405 with `Allow:
+  POST`; a query string is refused (400), so a key cannot ride in an address.
+- `model_status`'s last failure is the engine's words with addresses cut to
+  "(an address)" and paths to their file name, at most 400 characters.
+- The plugin's key is the key just made on the card, or one the person
+  pastes. It is written into the downloaded file only.
+- The acceptance uses row 78's Qwen2.5-0.5B (cached on the same CI shards)
+  rather than the harness's Stories15M, so `ask_model` gets a real answer.
+- Gemini CLI runs in the acceptance on Linux and Windows (the design said
+  Linux); it works on both, and row 78 installs it on both.
+
+None of these deletes data or keeps chats somewhere new.
