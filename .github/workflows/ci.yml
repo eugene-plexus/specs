@@ -164,12 +164,12 @@ jobs:
       tool_driver_ref: ${{ steps.select.outputs.tool_driver_ref }}
       site_host_ref: ${{ steps.select.outputs.site_host_ref }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install PyYAML==6.0.3 packaging==25.0
@@ -216,7 +216,7 @@ jobs:
                   command += ['--ref', f"{name}={os.environ[f'{name.upper()}_REF']}"]
           subprocess.run(command, check=True)
       - name: Record immutable CI inputs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-inputs-${{ github.run_attempt }}
           path: ci-inputs.json
@@ -241,7 +241,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Wait for the previous push's CI run, and require that it passed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -266,11 +266,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Check shared bandwidth cap and installer isolation guards
@@ -362,12 +362,12 @@ jobs:
           - os: windows-latest
             shard: W3
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           path: specs
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Read the installer consumer pins
@@ -382,37 +382,37 @@ jobs:
                   pin = re.search(rf"^PIN_{name}=([0-9a-f]{{40}})$", text, re.M)
                   assert pin, name
                   out.write(f"{name.lower()}={pin.group(1)}\n")
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/agent
           ref: ${{ needs.plan.outputs.agent_ref || steps.pins.outputs.agent }}
           path: agent
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/control
           ref: ${{ needs.plan.outputs.control_ref || steps.pins.outputs.control }}
           path: control
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/gateway
           ref: ${{ needs.plan.outputs.gateway_ref || steps.pins.outputs.gateway }}
           path: gateway
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/library
           ref: ${{ needs.plan.outputs.library_ref || steps.pins.outputs.library }}
           path: library
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/inference-driver
           ref: ${{ needs.plan.outputs.inference_driver_ref || steps.pins.outputs.driver }}
           path: inference-driver
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/tool-driver
           ref: ${{ needs.plan.outputs.tool_driver_ref || steps.pins.outputs.tool_driver }}
           path: tool-driver
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/store
           ref: ${{ needs.plan.outputs.store_ref || steps.pins.outputs.store }}
@@ -430,7 +430,7 @@ jobs:
           assert pin
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"commit={pin.group(1)}\n")
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/site-host
           ref: ${{ needs.plan.outputs.site_host_ref || steps.site_host.outputs.commit }}
@@ -451,7 +451,7 @@ jobs:
         run: python specs/scripts/di7-same-answer-acceptance.py --output .codex-tmp/di7
       - name: Keep row 20 CPU evidence
         if: always() && matrix.shard == 'L2'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: di7-cpu-evidence
           path: .codex-tmp/di7
@@ -520,7 +520,7 @@ jobs:
         run: python specs/scripts/row15-disk-prompt-cache-acceptance.py --output .codex-tmp/row15 --sabotage
       - name: Keep row 15 evidence
         if: always() && (matrix.shard == 'L2' || matrix.shard == 'W2')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: row15-disk-prompt-cache-${{ matrix.shard }}
           path: .codex-tmp/row15/**/result.json
@@ -529,7 +529,7 @@ jobs:
       # agent's supervisor, and a real driver makes a 512x512 PNG. No graphics card.
       - name: Keep the row 67a image model between runs
         if: matrix.shard == 'L3' || matrix.shard == 'W3'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/row67a-models
           # The script checks the file's sha256; a new model gets a new name here.
@@ -540,7 +540,7 @@ jobs:
         run: python specs/scripts/row67a-sd-cpp-acceptance.py --output .codex-tmp/row67a --models .cache/row67a-models
       - name: Keep row 67a evidence
         if: always() && (matrix.shard == 'L3' || matrix.shard == 'W3')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: row67a-sd-cpp-${{ matrix.shard }}
           path: |
@@ -553,7 +553,7 @@ jobs:
       # 90 MB, pinned by revision and sha256), cached between runs.
       - name: Keep the row 61 base model and adapter between runs
         if: matrix.shard == 'L1' || matrix.shard == 'W1'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/row61-models
           # The script checks each file's sha256; a new fixture gets a new name here.
@@ -564,7 +564,7 @@ jobs:
         run: python specs/scripts/row61-lora-adapters-acceptance.py --output .codex-tmp/row61 --models .cache/row61-models
       - name: Keep row 61 evidence
         if: always() && (matrix.shard == 'L1' || matrix.shard == 'W1')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: row61-lora-adapters-${{ matrix.shard }}
           path: |
@@ -599,7 +599,7 @@ jobs:
       # read by a generate call, and a cachedContent used by one. No graphics card. Both systems.
       - name: Keep the row 78 model between runs
         if: matrix.shard == 'L1' || matrix.shard == 'W1'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/row78-models
           # The script checks the file's sha256; a new model gets a new name here.
@@ -607,7 +607,7 @@ jobs:
           enableCrossOsArchive: true
       - name: Node for the Gemini CLI (row 78)
         if: matrix.shard == 'L1' || matrix.shard == 'W1'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: The Gemini CLI and SDK through the Gemini door on a real engine (row 78)
@@ -615,7 +615,7 @@ jobs:
         run: python specs/scripts/row78-gemini-cli-acceptance.py --output .codex-tmp/row78 --models .cache/row78-models
       - name: Keep row 78 evidence
         if: always() && (matrix.shard == 'L1' || matrix.shard == 'W1')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: row78-gemini-cli-${{ matrix.shard }}
           path: |
@@ -634,7 +634,7 @@ jobs:
         run: python specs/scripts/row79-mcp-acceptance.py --output .codex-tmp/row79 --models .cache/row78-models --sabotage
       - name: Keep row 79 evidence
         if: always() && (matrix.shard == 'L1' || matrix.shard == 'W1')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: row79-mcp-${{ matrix.shard }}
           path: |
@@ -835,7 +835,7 @@ jobs:
         run: python specs/scripts/genui-inference-sabotage.py
       - name: Keep UI inference prerequisite evidence
         if: always() && (matrix.shard == 'L2' || matrix.shard == 'W1') && needs.plan.outputs.full == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: genui-inference-${{ matrix.os }}
           path: genui-inference.json
@@ -930,7 +930,7 @@ jobs:
     # Row 3's key changes add about 12 minutes on a pair of their own.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
@@ -947,27 +947,27 @@ jobs:
                   pin = re.search(rf"^PIN_{name}=([0-9a-f]{{40}})$", text, re.M)
                   assert pin, name
                   out.write(f"{name.lower()}={pin.group(1)}\n")
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/agent
           ref: ${{ needs.plan.outputs.agent_ref || steps.pins.outputs.agent }}
           path: agent
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/control
           ref: ${{ needs.plan.outputs.control_ref || steps.pins.outputs.control }}
           path: control
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/gateway
           ref: ${{ needs.plan.outputs.gateway_ref || steps.pins.outputs.gateway }}
           path: gateway
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/library
           ref: ${{ needs.plan.outputs.library_ref || steps.pins.outputs.library }}
           path: library
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/inference-driver
           ref: ${{ needs.plan.outputs.inference_driver_ref || steps.pins.outputs.driver }}
@@ -990,7 +990,7 @@ jobs:
         run: >-
           python3 specs/scripts/lt1-machine-tls-acceptance.py --sources .
           --output "$RUNNER_TEMP/lt1-key-change" --labels key-change,root-key-change,key-schedule
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lt1-machine-tls
@@ -1050,24 +1050,24 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-24.04]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           path: specs
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/agent
           ref: ${{ needs.plan.outputs.agent_ref || fromJSON(needs.plan.outputs.main_refs).agent }}
           path: agent
       # A row branch Workbench has no branch for tests Workbench's main, as the
       # acceptance scripts do (row 7's `--workbench`); the checkout itself would fail.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/workbench
           ref: ${{ needs.plan.outputs.workbench_ref || fromJSON(needs.plan.outputs.main_refs).workbench }}
           path: workbench
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install acceptance dependencies
@@ -1085,7 +1085,7 @@ jobs:
         run: python -u specs/scripts/row23-folder-access-acceptance.py --report row23-report.json
       - name: Keep folder access evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: row23-${{ matrix.os }}
           path: row23-report.json
@@ -1106,12 +1106,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           path: specs
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Read the installer consumer pins
@@ -1126,12 +1126,12 @@ jobs:
                   pin = re.search(rf"^PIN_{name}=([0-9a-f]{{40}})$", text, re.M)
                   assert pin, name
                   out.write(f"{name.lower()}={pin.group(1)}\n")
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/agent
           ref: ${{ needs.plan.outputs.agent_ref || steps.pins.outputs.agent }}
           path: agent
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/inference-driver
           ref: ${{ needs.plan.outputs.inference_driver_ref || steps.pins.outputs.driver }}
@@ -1174,12 +1174,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           path: specs
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Read the installer's agent pin
@@ -1193,7 +1193,7 @@ jobs:
           assert pin
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"agent={pin.group(1)}\n")
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/agent
           ref: ${{ needs.plan.outputs.agent_ref || steps.pins.outputs.agent }}
@@ -1225,7 +1225,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
@@ -1248,7 +1248,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install, request an update to this commit, and check what root did
         # This commit's own installer is what the helper downloads, so the
         # target must be one raw.githubusercontent.com can serve: a pull
@@ -1271,11 +1271,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Check task ownership and topology health
@@ -1309,11 +1309,11 @@ jobs:
         os: [ubuntu-latest, macos-15, macos-26, windows-latest]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install PyYAML==6.0.3
@@ -1324,7 +1324,7 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
@@ -1340,13 +1340,13 @@ jobs:
     name: Validate (openapi-spec-validator)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           fetch-depth: 0
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -1409,12 +1409,12 @@ jobs:
     name: Lint (Redocly)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
 
@@ -1443,7 +1443,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           # Check the actual PR commits, not the synthetic merge ref.
@@ -1484,11 +1484,11 @@ jobs:
     if: needs.plan.outputs.ui_ref != ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/ui
           ref: ${{ needs.plan.outputs.ui_ref }}
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -1503,17 +1503,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/specs
           ref: ${{ github.repository == 'eugene-plexus/specs' && github.sha || 'main' }}
           path: specs
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/agent
           ref: ${{ needs.plan.outputs.agent_ref || fromJSON(needs.plan.outputs.main_refs).agent }}
           path: agent
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/workbench
           ref: ${{ needs.plan.outputs.workbench_ref || fromJSON(needs.plan.outputs.main_refs).workbench }}
@@ -1531,7 +1531,7 @@ jobs:
         run: |
           sudo install -d -o "$(id -un)" /var/lib/eugene-plexus-mv5b/.codex-tmp
           .codex-tmp/acceptance-venv/bin/python specs/scripts/mv5b-hindsight-acceptance.py --output /var/lib/eugene-plexus-mv5b/.codex-tmp/acceptance
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mv5b-hindsight-linux
@@ -1542,11 +1542,11 @@ jobs:
     if: needs.plan.outputs.workbench_ref != ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: eugene-plexus/workbench
           ref: ${{ needs.plan.outputs.workbench_ref }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
