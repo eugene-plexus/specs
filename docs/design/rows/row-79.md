@@ -147,6 +147,7 @@ cannot name a gateway on a port.
 
 **The plugin.** `agy plugin validate --strict` passes the zip the console
 makes (a note only: no logo). `agy plugin install <folder>` installs it
+(its target must be a directory, so the card says to unzip first)
 (one skill, one MCP server), and an agy run connected to the gateway's
 `/mcp` (initialize, the tool list, notifications) in the temporary home.
 agy's plugin loader takes `serverUrl` or `url` for Streamable HTTP and
@@ -158,8 +159,42 @@ ignores `httpUrl`.
   when `gemini mcp add --transport http` adds a server, and calls `httpUrl`
   deprecated when both are present. Both are Streamable HTTP. The console's
   recipe keeps `httpUrl`, which every Gemini CLI version reads that way (an
-  older one reads a bare `url` as SSE), and offers the command as the other
-  way. The acceptance connects both on the pinned CLI.
+  older one reads a bare `url` as SSE). The acceptance connects both on the
+  pinned CLI.
+- **The key stays off the command line** (review). `gemini mcp add --header`
+  and `claude mcp add --header` put the key in the shell's history. Both
+  CLIs read `${EUGENE_API_KEY}` in a header when they start, measured in
+  scratch configs against a local listener that recorded the header: Gemini
+  CLI 0.73.0 from `settings.json`, and Claude Code from a user-scope entry
+  written by `claude mcp add-json` with the JSON in single quotes (it keeps
+  the variable's name as written). The recipes write the variable's name;
+  the key goes in the variable, as Codex's recipe already does.
+- **A disconnect leaked the key's lease** (review blocker B1). The MCP SDK
+  cancels its task group again at every await, so a door awaited directly
+  inside a tool was cancelled inside its own cleanup: the admission
+  middleware's `release` and the drain's `leave` never ran, and the key's
+  next request got 429. The door now runs in its own task, awaited through
+  `asyncio.shield`; on cancellation it sees its caller disconnect and ends
+  its own way, then the cancellation goes on. Tests cover both protocol
+  versions, progress, `embed` and the outer deadline over a real socket;
+  the acceptance checks a one-at-a-time key is served again after its MCP
+  caller goes away.
+- **DNS rebinding and `Origin`.** `/mcp` does not check `Host` or `Origin`.
+  A rebinding page cannot use it: the credential is a header a page cannot
+  make a browser send cross-origin without a preflight, the preflight
+  (`OPTIONS`) answers 405 with no CORS headers, and a strict `Host` check
+  would break the LAN names people reach the gateway by. Left as is.
+- **Engine failures** (review S1). The cuts cannot read every path or host
+  for sure (a folder with a space in it, a host name with no port), so what
+  is left after them is passed on only up to the first separator, address,
+  `name:port` or host name; a folder's last part is not passed on, secrets
+  (`key=...`) are hidden, and a message with nothing left says to read it
+  on the machine's page in the console.
+- **The ship's lock check.** The gateway's new `mcp>=2.3,<2.4` is already an
+  input of the release lock (Workbench's), but its `pyjwt[crypto]>=2.9,<3`
+  was not (`>=2.10,<3` is), and a dependency change makes `ship.py` require
+  every one. The gateway now names `>=2.10,<3`, which the lock (2.15.1)
+  meets; no re-resolve is needed.
 - **MCP 2.3 uses `httpx2`**, not `httpx`, for its client; the acceptance's
   client is built on it as Workbench's tests are.
 - **The authority checks a key's model list too** (control's
@@ -181,7 +216,14 @@ ignores `httpUrl`.
 - Stateless Streamable HTTP; `GET` and `DELETE` answer 405 with `Allow:
   POST`; a query string is refused (400), so a key cannot ride in an address.
 - `model_status`'s last failure is the engine's words with addresses cut to
-  "(an address)" and paths to their file name, at most 400 characters.
+  "(an address)" and paths to their file name, at most 400 characters, and
+  cut short as §9 says.
+- `ask_model` and `embed` are marked neither read-only nor idempotent (they
+  spend the key's budget and may reach a cloud model), so clients ask the
+  person before they call them. `list_models` and `model_status` are
+  read-only.
+- At DEBUG, sse-starlette's log of every streamed chunk stays off (its
+  logger is held at INFO), so a model's words and a prompt are not logged.
 - The plugin's key is the key just made on the card, or one the person
   pastes. It is written into the downloaded file only.
 - The acceptance uses row 78's Qwen2.5-0.5B (cached on the same CI shards)

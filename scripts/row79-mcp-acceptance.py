@@ -19,13 +19,17 @@ and the engine. No graphics card is used.
    does not list it, `model_status` says "not found", and `ask_model` is refused
    with the refusal `POST /v1/chat/completions` gives that key for that model,
    word for word. Nothing reached the engine.
-4. Gemini CLI (row 78's pinned version): `gemini mcp add --transport http` with
+4. A key that may run one request at a time asks for a long answer through
+   `/mcp` and its caller goes away mid-answer: the key is served again at once
+   through the chat door (its slot was given back).
+5. Gemini CLI (row 78's pinned version): `gemini mcp add --transport http` with
    the Authorization header writes the server, and `gemini mcp list` connects;
-   the console's recipe (`httpUrl`) connects too; the same server with no key
-   does not.
-5. `--sabotage`: a second gateway that admits every key (its own model check
+   the console's recipe (`httpUrl`, the key read from `EUGENE_API_KEY`)
+   connects too; the same server with no key does not.
+6. `--sabotage`: a second gateway that admits every key (its own model check
    off, and every refusal of a model from the authority turned into an
-   admission). Step 3 must fail against it.
+   admission). Step 3 must fail against it, each part for its own reason
+   ("may not use it").
 
 Run with a Python that has agent, control, gateway (with `mcp`), inference-driver
 and store installed, and Node.js with npm. `--models` is row 78's model folder.
@@ -39,6 +43,7 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -53,6 +58,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = {"list_models", "model_status", "ask_model", "embed"}
 MARKER = "ROW79-MARKER"
 OUTSIDE_MARKER = "ROW79-OUTSIDE"
+DISCONNECT_MARKER = "ROW79-GONE"
 SERVER = "eugene-plexus"
 
 RECORD: dict[str, Any] = {"checks": {}}
@@ -76,11 +82,15 @@ def ok(message: str) -> None:
 
 
 @contextmanager
-def must_fail(label: str) -> Iterator[None]:
-    """The block must raise `AssertionError`: a check the sabotage breaks."""
+def must_fail(label: str, words: str = "may not use it") -> Iterator[None]:
+    """The block must fail on the check the sabotage breaks, and on no other: its
+    `AssertionError` must say `words`, or the block failed for another reason."""
     try:
         yield
     except AssertionError as caught:
+        assert words in str(caught), (
+            f"sabotage caught for the wrong reason: {label}: {str(caught)[:400]}"
+        )
         ok(f"sabotage caught: {label} ({str(caught)[:200]})")
         return
     raise AssertionError(f"sabotage NOT caught: {label} passed against a gateway that admits every key")
@@ -229,6 +239,55 @@ def check_outside_policy(url: str, key: str, model: str, seen: list[dict[str, An
     )
 
 
+def check_disconnect(url: str, key: str, model: str, seen: list[dict[str, Any]]) -> None:
+    """5. A caller that goes away mid-answer gives the key's slot back: a key that may run
+    one request at a time is served again at once (review blocker B1)."""
+    port = int(url.rsplit(":", 1)[1])
+    before = len(seen)
+    body = json.dumps({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {
+            "name": "ask_model",
+            "arguments": {"model": model, "max_tokens": 2000,
+                          "prompt": f"{DISCONNECT_MARKER}: count from 1 to 900, one number a line."},
+            # With progress the door streams from the engine, so the relay sees it at once.
+            "_meta": {"progressToken": "row79"},
+        },
+    }).encode()
+    head = (
+        f"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {key}\r\n"
+        "Accept: application/json, text/event-stream\r\nContent-Type: application/json\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n"
+    ).encode()
+    conn = socket.create_connection(("127.0.0.1", port), timeout=30)
+    try:
+        conn.sendall(head + body)
+        deadline = time.perf_counter() + 180
+        while not R78.asked(seen, DISCONNECT_MARKER, before):
+            assert time.perf_counter() < deadline, "the long answer never reached the engine"
+            time.sleep(0.2)
+        time.sleep(1)  # Some of the answer is under way.
+    finally:
+        conn.close()
+    started = time.perf_counter()
+    again = httpx.post(
+        f"{url}/v1/chat/completions",
+        headers={"Authorization": f"Bearer {key}"},
+        json={"model": model, "max_tokens": 4, "messages": [{"role": "user", "content": "Hi."}]},
+        timeout=300, trust_env=False,
+    )
+    took = time.perf_counter() - started
+    assert again.status_code == 200, (
+        f"the key's slot was not given back when its MCP caller went away: "
+        f"{again.status_code} {again.text[:300]}"
+    )
+    RECORD["checks"]["disconnect"] = {"servedAgainSeconds": round(took, 1)}
+    ok(
+        "an MCP caller that went away mid-answer gave its key's one slot back: the key was "
+        f"served again through the chat door in {took:.1f}s"
+    )
+
+
 def check_gemini_cli(entry: Path, root: Path, url: str, key: str) -> None:
     """4. Gemini CLI adds the server with its own command, and connects."""
     home = root / "gemini-home"
@@ -249,6 +308,7 @@ def check_gemini_cli(entry: Path, root: Path, url: str, key: str) -> None:
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY"):
         env.pop(name, None)
     env["NO_PROXY"] = "127.0.0.1,localhost"
+    env["EUGENE_API_KEY"] = key
     node = shutil.which("node")
     assert node, "node is not installed"
 
@@ -273,8 +333,9 @@ def check_gemini_cli(entry: Path, root: Path, url: str, key: str) -> None:
     assert written["headers"] == {"Authorization": f"Bearer {key}"}, written
     # The console's recipe, as the card writes it, and the same server with no key.
     whole = json.loads(settings.read_text(encoding="utf-8"))
+    # The recipe names the variable, not the key: Gemini CLI reads it when it starts.
     whole["mcpServers"]["eugene-recipe"] = {
-        "httpUrl": address, "headers": {"Authorization": f"Bearer {key}"},
+        "httpUrl": address, "headers": {"Authorization": "Bearer ${EUGENE_API_KEY}"},
     }
     whole["mcpServers"]["eugene-no-key"] = {"url": address, "type": "http"}
     settings.write_text(json.dumps(whole, indent=2), encoding="utf-8")
@@ -291,8 +352,8 @@ def check_gemini_cli(entry: Path, root: Path, url: str, key: str) -> None:
                                      "list": list(lines.values())}
     ok(
         f"gemini mcp add --transport http wrote {sorted(k for k in written if k != 'headers')} and "
-        "gemini mcp list connects with the key, the console's httpUrl recipe connects, and no key "
-        "does not"
+        "gemini mcp list connects with the key, the console's httpUrl recipe (the key in "
+        "EUGENE_API_KEY) connects, and no key does not"
     )
 
 
@@ -408,10 +469,16 @@ def run(output: Path, models: Path, sabotage: bool) -> None:
         url = install.url("gateway")
         keys = {}
         limits = {"requestsPerMinute": 1000, "maxConcurrentRequests": 8}
-        for name, allowed in (("MCP client", [model_id]), ("Elsewhere", ["row79-elsewhere"])):
+        for name, allowed, most in (
+            ("MCP client", [model_id], 8),
+            ("Elsewhere", ["row79-elsewhere"], 8),
+            ("One at a time", [model_id], 1),
+        ):
             made = install.call(
                 "agent", "POST", "/v1/auth/client-keys", stack["session"],
-                json={"name": name, "limits": {**limits, "allowedModels": allowed}},
+                json={"name": name, "limits": {
+                    **limits, "maxConcurrentRequests": most, "allowedModels": allowed,
+                }},
             )
             assert made.status_code == 201, made.text
             keys[name] = made.json()["token"]
@@ -421,6 +488,7 @@ def run(output: Path, models: Path, sabotage: bool) -> None:
         check_refused_without_key(url)
         check_allowed(url, keys["MCP client"], model_id, seen)
         check_outside_policy(url, keys["Elsewhere"], model_id, seen)
+        check_disconnect(url, keys["One at a time"], model_id, seen)
         check_gemini_cli(entry, output, url, keys["MCP client"])
         if sabotage:
             broken = start_sabotaged(install, r53)
@@ -451,7 +519,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path)
     parser.add_argument("--models", type=Path)
-    parser.add_argument("--sabotage", action="store_true", help="also run step 5")
+    parser.add_argument("--sabotage", action="store_true", help="also run step 6")
     parser.add_argument("--serve")
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--port", type=int)

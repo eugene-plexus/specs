@@ -5924,11 +5924,13 @@ paths:
         `Key revoked`, ...).
 
         **Stateless.** No session is held: `Mcp-Session-Id` is never set,
-        a restart loses nothing, and two gateways need no shared state. A
-        request answers as `text/event-stream` (one JSON-RPC response,
-        after any `notifications/progress`), so the client's `Accept` must
-        name both `application/json` and `text/event-stream`, as the
-        protocol requires.
+        a restart loses nothing, and two gateways need no shared state.
+        The client's `Accept` must name both `application/json` and
+        `text/event-stream`, as the protocol requires. A request answers
+        as `text/event-stream` (one JSON-RPC response, after any
+        `notifications/progress`), except a request of protocol version
+        2026-07-28 that asks for no progress, which answers as one
+        `application/json` JSON-RPC response.
 
         Tools (`tools/list`, `tools/call`):
 
@@ -5972,11 +5974,16 @@ paths:
         '200':
           description: |
             The JSON-RPC response, as one `text/event-stream` event
-            (preceded by any progress notifications for its request). Each
-            event's `data` is one `McpMessage`.
+            (preceded by any progress notifications for its request), each
+            event's `data` one `McpMessage`; or, for a request of protocol
+            version 2026-07-28 that asks for no progress, one `McpMessage`
+            as `application/json`.
           content:
             text/event-stream:
               schema: {type: string}
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpMessage'
         '202':
           description: A notification or a response from the client, accepted.
         '400':
