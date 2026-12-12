@@ -358,7 +358,8 @@ Nothing is deleted and no chat is kept anywhere new.
 The image fit left LoRA memory out, and one measurement said +3.7 GiB for a
 135 MB LoRA. 43 more runs on the RTX 5090 (sd.cpp `master-1206-baf0da0`, CUDA
 12, sd-server's own card memory sampled every 10 ms, 512 px, a cold start
-per point) found the cause and a better default. Call LORA-APPLY, choice 1.
+per point) found the cause and a better default. Call LORA-APPLY is answered
+(Troy, 2026-12-12): choice 1.
 
 - **sd-server has `--lora-apply-mode auto|immediately|at_runtime`.** `auto`
   merges unquantized weights and applies a quantized model's LoRA at
@@ -410,6 +411,6 @@ What was built:
   `apply lora at runtime` (and not `apply lora immediately`) after a request
   with a LoRA.
 
-Default built (call LORA-APPLY): `at_runtime`. A profile that relied on
+Call LORA-APPLY, answered (Troy, 2026-12-12): `at_runtime` is the default. A profile that relied on
 merge speed keeps it by choosing "Merge into the weights". Nothing is deleted
 and no chat is kept anywhere new.
