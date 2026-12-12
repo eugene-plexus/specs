@@ -392,6 +392,24 @@ What was built:
   `auto`). Unset, Eugene passes `--lora-apply-mode at_runtime`, and the
   field's `unsetMeans` says so. The flag is reserved: a part may not take
   its name. It is an operations flag, like the other text flags.
+- *Renamed upstream (checked in the source at `master-1233-571e42f`):* the
+  canonical names are `auto`, `merge` and `forward`. Upstream commit
+  `bdf4642` (2026-12-09, "refactor: rename LoRA apply modes to merge and
+  forward", #2559) renamed them; `str_to_lora_apply_mode` and the help text
+  still read `immediately` (merge) and `at_runtime` (forward) as *deprecated
+  aliases that will be removed in a future release* (`docs/models/lora.md`).
+  Builds before it know only the old names. The first published build with
+  it is `master-1217-e3a0da8` (1214 to 1216 were not published; 1213 lacks
+  it; the measured `master-1206-baf0da0` predates it). So the profile keeps
+  its stored values (`at_runtime`, `immediately`, `auto`), and the agent
+  spells them as the installed build does (`lora_apply_word`, from the build
+  tag): `forward` and `merge` from build 1217, the old names before it and
+  for a build whose version is not a release tag (every build to date takes
+  them). The field's `unsetMeans` names both spellings. The new docs also
+  say `merge` "can reduce memory usage" and processes a few weights at a time
+  when the weights fill `--max-vram`; the measurements here are of the old
+  `immediately`, and a re-measure on a 1217+ build would show whether the
+  fit's merged term is now too high (it is an upper bound, so it errs safe).
 - *Fit* (`fit.compute_image`, `fit.image_lora_term`): `at_runtime` and unset
   add the stack's file sizes. `immediately` adds the model's weights
   (the upper bound of one merged copy) and the files, once; the note says
@@ -413,10 +431,8 @@ What was built:
   `master-1206-baf0da0` and `master-1233-571e42f`: the log line went from
   `apply lora at runtime` to `LoRA apply mode: forward`, `merge` replaced
   `immediately`, and `forward` replaced `at_runtime` in the help. The first
-  CI run on `master-1233` failed on the old wording only; the engine still
-  reads `at_runtime` and `immediately` as aliases (`str_to_lora_apply_mode`),
-  so Eugene's spellings work on both builds, and the check accepts both
-  wordings.
+  CI run on `master-1233` failed on the old wording only; the check accepts
+  both wordings.
 
 Call LORA-APPLY, answered (Troy, 2026-12-12): `at_runtime` is the default. A profile that relied on
 merge speed keeps it by choosing "Merge into the weights". Nothing is deleted

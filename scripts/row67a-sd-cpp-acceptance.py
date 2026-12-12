@@ -38,7 +38,8 @@ Checks:
 12. (67a-4) a LoRA outside every Library folder, even one the Library lists, is refused by the
     driver before sd-server is asked (the driver's words, not sd-server's "read denied");
 13. (library#28) the profile sets no LoRA apply mode, so the launch line carries
-    `--lora-apply-mode at_runtime` and the engine's log says it applied the LoRA at runtime
+    `--lora-apply-mode` as the build names applying at runtime (`at_runtime`, or `forward` from
+    master-1217) and the engine's log says it applied the LoRA at runtime
     ("apply lora at runtime" in master-1206, "LoRA apply mode: forward" in master-1233).
 
 The LoRA is pbarbarant/sd-sonio `pytorch_lora_weights_healthy.safetensors` (MIT, 3.4 MB, made
@@ -579,7 +580,8 @@ async def checks(run: Run) -> None:
     assert "--autodl" not in argv, argv
     assert "--lora-model-dir" not in argv, argv
     assert argv.count("--lora-apply-mode") == 1, argv
-    assert argv[argv.index("--lora-apply-mode") + 1] == "at_runtime", argv
+    # The build's own name for it: `forward` from master-1217, `at_runtime` before.
+    assert argv[argv.index("--lora-apply-mode") + 1] in ("at_runtime", "forward"), argv
     roots = [argv[i + 1] for i, word in enumerate(argv) if word == "--model-dir"]
     own = Path(roots[0])
     assert own.resolve() != run.model.parent.resolve(), "--model-dir is the model's folder"
