@@ -115,13 +115,12 @@ def run(root: Path, download: bool, seed: Path | None, installer_source: Path | 
             subprocess.run(command, env=env, cwd=root, stdout=log, stderr=log, check=True, timeout=600)
         result["installSeconds"] = time.monotonic() - started
         python = prefix / ("venv/Scripts/python.exe" if WINDOWS else "venv/bin/python")
-        # Take the precise shipped 8B workload without silently testing a 4B or
-        # 27B recommendation. It is an explicit workload condition in the record.
-        data = subprocess.check_output([str(python), "-c",
-            "from eugene_plexus_library.starter import PACKAGED_FILE; print(PACKAGED_FILE.read_text())"], env=env)
-        starters = yaml.safe_load(data)
-        starters["classes"] = [row for row in starters["classes"] if row["class"] == "8B"]
-        assert len(starters["classes"]) == 1
+        # Take the precise 8B workload without silently testing a 4B or 27B
+        # recommendation, or whatever the live hub ranks first that day (row
+        # 80 ranks it at request time). It is an explicit workload condition
+        # in the record: the 8B entry of the last shipped list, kept in specs.
+        starters = yaml.safe_load((HERE / "fixtures" / "starter-gemma-4-e4b.yaml").read_text(encoding="utf-8"))
+        assert [row["class"] for row in starters["classes"]] == ["8B"]
         result["workload"] = starters["classes"][0]
         (prefix / "starter-8b.yaml").write_text(yaml.safe_dump(starters), encoding="utf-8")
         (prefix / "library.yaml").write_text(yaml.safe_dump({"starterModelsFile": str(prefix / "starter-8b.yaml")}), encoding="utf-8")

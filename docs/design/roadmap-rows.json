@@ -74,7 +74,8 @@
    48,
    61,
    43,
-   67
+   67,
+   80
   ],
   "WEB": [
    75,
@@ -2607,6 +2608,44 @@
    "calls": [],
    "lane_order": 15,
    "issue": 102
+  },
+  {
+   "row": 80,
+   "part": 6,
+   "title": "Starter picks computed live",
+   "summary": "The hub's most-downloaded chat model of each size class this machine can run, ranked at request time; the shipped list, its monthly review and the CPU proofs go (replaces row 64)",
+   "from": "STARTER-LIVE",
+   "size": "M-L",
+   "risk": "cross",
+   "risk_note": "cross",
+   "who": "first-time users",
+   "notes": "Designed (`rows/row-80.md`): calls S80-C1..C4",
+   "lane": "LIB",
+   "lane_order": 6,
+   "repos": [
+    "library",
+    "specs",
+    "ui"
+   ],
+   "contract": "library.yaml",
+   "hot_files": [
+    "library/src/eugene_plexus_library/starter.py",
+    "library/src/eugene_plexus_library/starter_review.py",
+    "library/src/eugene_plexus_library/starter_models.yaml",
+    "ui/src/components/StarterSetPanel.tsx"
+   ],
+   "design_state": "ready",
+   "needs": [],
+   "design_docs": [
+    "rows/row-80.md"
+   ],
+   "calls": [
+    "S80-C1",
+    "S80-C2",
+    "S80-C3",
+    "S80-C4"
+   ],
+   "issue": 157
   }
  ]
 }

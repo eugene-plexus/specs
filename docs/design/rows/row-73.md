@@ -210,8 +210,16 @@ L, about 3 days. One adversarial review. Risks:
   megabytes" for every engine; for vLLM it now says about 15 GB, 25 GB
   free while it installs, and that a C compiler is needed. Nothing
   installs before the person answers.
-- **Not run here:** Triton compiling with the chosen compiler on a real
-  GPU. That is the orchestrator's run on the RTX 5090.
+- **The real GPU run (2026-12-12, WSL 2 Ubuntu on the RTX 5090, driver
+  610.57 / CUDA 13.3, agent c6c7620):** passed. The agent's own install
+  (`cCompiler` `/usr/bin/gcc`, GCC 15.2.0) took 50 s and left 8.9 GB:
+  vLLM 0.35.0, torch 2.14.0, Triton 3.8.0. A runtime with `source:
+  managed` on Qwen3-0.6B was ready in 99 s and answered a chat. Triton
+  compiled 48 kernels into an empty cache. Its `cuda_utils` module, which
+  Triton builds from `driver.c` with the C compiler, reads `GCC: (Ubuntu
+  15.2.0-16ubuntu1) 15.2.0`. The engine's `CC` variable itself was not
+  read; `/usr/bin/gcc` was the only compiler named. The install's
+  `bytesDownloaded` did not move while uv fetched (agent#64).
 
 ## 9. Calls and defaults built
 

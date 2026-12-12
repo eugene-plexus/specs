@@ -49,7 +49,8 @@ PINNED_STEPS = {
     "Keep row 20 CPU evidence": ("always", "linux"),
     "row65-ollama-protocol.py": (EVERY, "both"),
     "run-operations-checks.py": (FULL, "both"),
-    "s10-starter-check.py": (FULL, "both"),
+    # Row 80: cheap (no engine), so on every run.
+    "s10-starter-check.py": (EVERY, "both"),
     "r7-signing-checks.py": (EVERY, "both"),
     "test_s8_harness.py": (EVERY, "both"),
     "harness-acceptance.py": (EVERY, "both"),

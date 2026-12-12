@@ -1,0 +1,76 @@
+# The release acceptance's workload (scripts/s10-acceptance.py): the 8B
+# entry of the last shipped starter list, reviewed 2026-09-30, kept here
+# when row 80 removed the shipped list from the Library. It is served as
+# the Library's own `starterModelsFile`, so the run downloads or seeds
+# exactly this file and never a pick the live hub made that day.
+classes:
+- class: 8B
+  baseModel: google/gemma-4-E4B-it
+  repo: lmstudio-community/gemma-4-E4B-it-GGUF
+  why: The 8B class of the last shipped starter list (reviewed 2026-09-30).
+  license: apache-2.0
+  parameters: 7518069290
+  architecture: gemma4
+  contextLength: 131072
+  evidence:
+    downloads30d: 4661836
+  recommended:
+    file: gemma-4-E4B-it-Q4_K_M.gguf
+    label: Q4_K_M
+    sizeBytes: 5335291936
+    bitsPerWeight: 5.68
+    expertBytes: 0
+  shape:
+    blockCount: 42
+    attentionLayers: 24
+    headCountKv: 2
+    keyLength: 512
+    valueLength: 512
+    embeddingLength: 2560
+    headCount: 8
+    layerRuns:
+    - - 5
+      - 2
+      - 256
+      - 256
+      - 512
+    - - 1
+      - 2
+      - 512
+      - 512
+      - null
+    - - 5
+      - 2
+      - 256
+      - 256
+      - 512
+    - - 1
+      - 2
+      - 512
+      - 512
+      - null
+    - - 5
+      - 2
+      - 256
+      - 256
+      - 512
+    - - 1
+      - 2
+      - 512
+      - 512
+      - null
+    - - 5
+      - 2
+      - 256
+      - 256
+      - 512
+    - - 1
+      - 2
+      - 512
+      - 512
+      - null
+    - - 18
+      - 0
+      - 512
+      - 512
+      - null

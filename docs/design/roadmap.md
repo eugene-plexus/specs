@@ -170,7 +170,7 @@ between machines). The next release, v0.4.0, comes after rows 4 and 5.
 | # | Slice | From | Size | Risk | Who | Why here, and what it needs |
 |---|---|---|---|---|---|---|
 | 63 | **Strata: the speed projection, and several GPUs** | STR-14 (agent#14) | M | low | multi-GPU | Designed (`rows/row-63.md`): read upstream first; layer split across cards; the projection as an opt-in |
-| 64 | **Starter set: proof of CPU speed** | LIB-STARTER | M | low | CPU-only users | |
+| 80 | **Starter picks computed live.** The hub's most-downloaded chat model of each size class this machine can run, ranked at request time; the shipped list, its monthly review and the CPU proofs go (replaces row 64) | STARTER-LIVE (Troy, 2026-12-12) | M-L | cross | first-time users | Designed (`rows/row-80.md`): calls S80-C1..C4 |
 | 65 | **Ollama: keep a model in the Library, and read a worker's own Ollama store** | CX9-KEEP | S-M | cross | Ollama users | |
 | 66 | **Experimental engines: TensorSharp, NInfer, imp** | ENG-X, A8-NEXT | M each | low | tinkerers | Designed (`rows/row-66.md`): NInfer and imp adapters; TensorSharp researched first |
 | 68 | **DeepSeek V4.x Flash through Eugene** | DI8 | M | low | Mac, businesses | Designed (`rows/row-68.md`): architecture, supplied template, DSML tool calls, own-head drafting; needs borrowed hardware to run |
