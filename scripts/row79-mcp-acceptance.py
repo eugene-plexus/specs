@@ -93,7 +93,10 @@ def must_fail(label: str, words: str = "may not use it") -> Iterator[None]:
         )
         ok(f"sabotage caught: {label} ({str(caught)[:200]})")
         return
-    raise AssertionError(f"sabotage NOT caught: {label} passed against a gateway that admits every key")
+    raise AssertionError(
+        f"sabotage NOT caught: {label} passed against a gateway that admits every key "
+        f"(its last refusal: {RECORD['checks'].get('lastRefusal')})"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -222,6 +225,7 @@ def outside_ask(url: str, key: str, model: str, seen: list[dict[str, Any]]) -> d
     )
     assert door.status_code >= 400, f"the chat door served {model} to a key that may not use it"
     refusal = dict(asked.structured_content)
+    RECORD["checks"]["lastRefusal"] = refusal
     assert refusal["status"] == door.status_code, (refusal, door.status_code)
     assert refusal["message"] == door.json()["error"]["message"], (refusal, door.text)
     assert not R78.asked(seen, OUTSIDE_MARKER, before), "a refused request reached the engine"
@@ -371,15 +375,23 @@ def _admit_every_key() -> None:
     original = admission.ClientRequest.contact
 
     async def admits(self: Any, action: str) -> dict[str, Any]:
+        faked = {"keyId": self.key_id, "keyName": "sabotaged", "limits": None,
+                 "leaseSeconds": 30.0}
+        if action in ("renew", "release") and getattr(self, "_row79_faked", False):
+            # The authority holds no reservation it refused (it answers a renew 409):
+            # the sabotage renews and releases its own.
+            self.lease_seconds = 30.0
+            self.deadline = time.perf_counter() + 20
+            return faked
         try:
             return dict(await original(self, action))
         except admission.AdmissionFailure as refused:
             if refused.status != 403 or action not in ("check", "acquire"):
                 raise
+            self._row79_faked = True
             self.lease_seconds = 30.0
             self.deadline = time.perf_counter() + 20
-            return {"keyId": self.key_id, "keyName": "sabotaged", "limits": None,
-                    "leaseSeconds": 30.0}
+            return faked
 
     admission.ClientRequest.contact = admits  # type: ignore[method-assign]
 
