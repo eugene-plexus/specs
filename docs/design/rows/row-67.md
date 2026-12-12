@@ -342,8 +342,8 @@ built and run in CI on the CPU builds only.
   5120 MiB, so it covers every point; SDXL at 768 px (330 MiB to spare)
   and 1024 px (224 MiB) bind. SD 1.5 at 1024 px peaked lower (3813 MiB),
   most likely tiled decoding; not modelled, so over-counted. LoRA memory
-  is not modelled: one LoRA of 135 MB added 3.7 GiB to the peak
-  (library#28).
+  was not modelled here: one LoRA of 135 MB added 3.7 GiB to the peak
+  (library#28; see section 11).
 - **The LoRA in CI** is pbarbarant/sd-sonio
   `pytorch_lora_weights_healthy.safetensors` (MIT, 3.4 MB, made for
   stabilityai/sd-turbo, diffusers `lora_A`/`lora_B` names), pinned by
@@ -352,3 +352,64 @@ built and run in CI on the CPU builds only.
 Defaults built (calls in `docs/private/calls.md`): each Library folder a
 model root (67a-C13); ready only after one small picture (67a-C14).
 Nothing is deleted and no chat is kept anywhere new.
+
+## 11. What building found (library#28, 2026-12-12)
+
+The image fit left LoRA memory out, and one measurement said +3.7 GiB for a
+135 MB LoRA. 43 more runs on the RTX 5090 (sd.cpp `master-1206-baf0da0`, CUDA
+12, sd-server's own card memory sampled every 10 ms, 512 px, a cold start
+per point) found the cause and a better default. Call LORA-APPLY, choice 1.
+
+- **sd-server has `--lora-apply-mode auto|immediately|at_runtime`.** `auto`
+  merges unquantized weights and applies a quantized model's LoRA at
+  runtime. For fp16 weights it is `immediately`.
+- **`immediately` (sd.cpp's default) merges the LoRA into a copy of every
+  base weight it touches, and keeps the copy until the process exits.** A
+  request with no LoRA does not free it. Each distinct stack and each weight
+  makes another copy; going back to one already made costs nothing. SD 1.5
+  with the LCM LoRA at 10 weights grew +1636 MiB each, to 15.5 GiB. The
+  extra is the bytes of the base tensors the LoRA touches, plus the file:
+  not its rank, not the picture size. SD 1.5 (diffusion model 1640 MiB):
+  whole-network LoRA +1636, attention-only +672 at any rank. SDXL-turbo
+  (4900 MiB): LCM-SDXL +4886, attention LoRAs +1452 to +1822. The first 3.7
+  GiB was two copies: the first apply and one weight change. `--max-vram`
+  caps it softly by evicting copies (re-applying takes 1 to 2 s).
+- **`at_runtime` costs about the LoRA files' size** (+130 MiB for a 135 MB
+  file, +386 for 404 MB, +376 for LCM-SDXL, +166 to +388 for a stack of
+  two), flat across weight changes. A picture with a LoRA takes 0.2 to 0.5 s
+  longer at 512 px (0.44 s to 0.6 to 0.85 s on SD 1.5, 8 steps); a picture
+  with no LoRA is not slower.
+- **Not measured:** a full card with no `--max-vram`; SDXL base; a GGUF base
+  (`auto` documents runtime application there); the `at_runtime` cost at
+  1024 px or 30 steps.
+
+What was built:
+
+- *Agent:* a curated flag `loraApplyMode` (`--lora-apply-mode`; a select:
+  "Apply per picture (less memory)" = `at_runtime`, "Merge into the weights
+  (faster, uses up to the model's size again per stack)" = `immediately`, and
+  `auto`). Unset, Eugene passes `--lora-apply-mode at_runtime`, and the
+  field's `unsetMeans` says so. The flag is reserved: a part may not take
+  its name. It is an operations flag, like the other text flags.
+- *Fit* (`fit.compute_image`, `fit.image_lora_term`): `at_runtime` and unset
+  add the stack's file sizes. `immediately` adds the model's weights
+  (the upper bound of one merged copy) and the files, once; the note says
+  each other stack or weight a request uses makes another copy, which the
+  card limit evicts, slower and not a failure. `auto` counts a GGUF model as
+  `at_runtime` and any other as `immediately`. The term is in `overheadBytes`
+  and named in `notes`. `GET /v1/models/{id}/fit` takes `loraBytes` and
+  `loraApplyMode` (specs `library.yaml`, `ImageLoraApplyMode`).
+- *Admission found a gap:* it asked the library for sd.cpp's fit with no
+  `fitModel`, so the answer was llama.cpp's arithmetic (file size plus an
+  estimated KV cache) and the reservation, and with it `--max-vram`, came
+  from that. It now asks `fitModel=image`, with the stack's size and mode;
+  without the library it adds the same term to its file-size estimate. The
+  reason names the LoRA files and how they are counted.
+- *CI:* `row67a-sd-cpp-acceptance.py` asserts the launch line has
+  `--lora-apply-mode at_runtime` and that the engine's log says
+  `apply lora at runtime` (and not `apply lora immediately`) after a request
+  with a LoRA.
+
+Default built (call LORA-APPLY): `at_runtime`. A profile that relied on
+merge speed keeps it by choosing "Merge into the weights". Nothing is deleted
+and no chat is kept anywhere new.
