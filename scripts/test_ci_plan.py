@@ -183,13 +183,21 @@ class BranchTests(Fixture):
         selected = plan(self.root, self.base, head, candidates=frozenset({"agent"}))
         self.assertEqual(
             {name for name, enabled in selected.items() if enabled},
-            {"runtime", "instruments", "container", "launch", "installers", "macos"},
+            {"runtime", "image_engine", "instruments", "container", "launch", "installers", "macos"},
         )
         selected = plan(self.root, self.base, head, candidates=frozenset({"control"}))
         self.assertEqual(
             {name for name, enabled in selected.items() if enabled},
-            {"runtime", "instruments", "container"},
+            {"runtime", "image_engine", "instruments", "container"},
         )
+
+    def test_only_ui_alone_can_skip_cpu_image_checks_in_a_runtime_plan(self) -> None:
+        head = self.commit()
+        for inputs in ({"ui"}, {"ui", "workbench"}, {"workbench"}, {"ui", "agent"}):
+            checks = plan(self.root, self.base, head, candidates=frozenset(inputs))
+            self.assertTrue(checks["runtime"])
+            self.assertEqual(checks["image_engine"], inputs != {"ui"})
+        self.assertTrue(plan(self.root, "", head, candidates=frozenset({"ui"}))["image_engine"])
 
     def test_a_site_host_candidate_selects_everything(self) -> None:
         head = self.commit()

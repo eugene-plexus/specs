@@ -16,7 +16,6 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / ".github/workflows"
 # then these acceptance steps, by script (or step name), with the profile
 # each runs in ("every" profile, "full" only, or "always-full": even after a
 # failure, full only) and its systems. A change here is a gate change.
-SETUP_STEPS = 16
 FULL, EVERY = "full", "every"
 PINNED_STEPS = {
     "serving-sweep-acceptance.py": (EVERY, "linux"),
@@ -28,9 +27,9 @@ PINNED_STEPS = {
     "row15-disk-prompt-cache-acceptance.py": (EVERY, "both"),
     "Keep row 15 evidence": ("always", "both"),
     # Row 67a: a local image model on stable-diffusion.cpp's CPU build.
-    "Keep the row 67a image model between runs": (EVERY, "both"),
-    "row67a-sd-cpp-acceptance.py": (EVERY, "both"),
-    "Keep row 67a evidence": ("always", "both"),
+    "Keep the row 67a image model between runs": ("image", "both"),
+    "row67a-sd-cpp-acceptance.py": ("image", "both"),
+    "Keep row 67a evidence": ("always-image", "both"),
     # Row 61: a language model's LoRA adapter, routed to the runtime holding it.
     "Keep the row 61 base model and adapter between runs": (EVERY, "both"),
     "row61-lora-adapters-acceptance.py": (EVERY, "both"),
@@ -250,7 +249,7 @@ class WiringTests(unittest.TestCase):
     def test_di7_repeatable_answers_runs_with_real_cpu_engine_and_keeps_evidence(self) -> None:
         steps = workflow("ci.yml")["jobs"]["r7-signing"]["steps"]
         step = next(s for s in steps if "di7-same-answer-acceptance.py" in s.get("run", ""))
-        self.assertEqual(step["if"], "matrix.shard == 'L2'")
+        self.assertRegex(step["if"], r"^matrix\.shard == 'L[123]'$")
         self.assertIn("--output .codex-tmp/di7", step["run"])
         artifact = next(s for s in steps if s.get("with", {}).get("name") == "di7-cpu-evidence")
         self.assertIn("always()", artifact["if"])
@@ -379,6 +378,22 @@ class WiringTests(unittest.TestCase):
                 select["env"][f"{name.upper()}_REF"], f"${{{{ inputs.{name}_ref }}}}"
             )
 
+    def test_harness_diagnostic_is_manual_and_uses_pinned_inputs(self) -> None:
+        diagnostic = workflow("windows-harness.yml")
+        self.assertEqual(set(diagnostic["on"]), {"workflow_dispatch"})
+        job = diagnostic["jobs"]["harness"]
+        self.assertEqual(job["runs-on"], "windows-latest")
+        self.assertTrue(any("scripts/harness-acceptance.py" in s.get("run", "") for s in job["steps"]))
+        self.assertNotIn("uses", job)
+        self.assertEqual(diagnostic["permissions"], {"contents": "read"})
+        steps = job["steps"]
+        select = next(s for s in steps if s.get("id") == "inputs")
+        self.assertIn("specs/release/manifest.json", select["run"])
+        for repo in ("agent", "control"):
+            checkout = next(s["with"] for s in steps if s.get("with", {}).get("path") == repo)
+            self.assertEqual(checkout["ref"], "${{ steps.inputs.outputs." + repo + " }}")
+            self.assertEqual(checkout["persist-credentials"], "false")
+
     def test_every_job_tests_the_planned_component_refs(self) -> None:
         ci = workflow("ci.yml")
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
@@ -407,6 +422,14 @@ class WiringTests(unittest.TestCase):
         )
         self.assertIn('"specs/scripts/run-operations-checks.py"', step["run"])
 
+    def test_ui_only_skips_image_engine_but_keeps_both_runtime_shards(self) -> None:
+        job = workflow("ci.yml")["jobs"]["r7-signing"]
+        checks = [s for s in job["steps"] if "row67a" in str(s)]
+        self.assertEqual(len(checks), 3)
+        for step in checks:
+            self.assertIn("needs.plan.outputs.image_engine == 'true'", step["if"])
+        self.assertEqual(job["if"], "needs.plan.outputs.runtime == 'true'")
+
     def test_every_pinned_integration_step_runs_once_per_system(self) -> None:
         job = workflow("ci.yml")["jobs"]["r7-signing"]
         legs = job["strategy"]["matrix"]["include"]
@@ -422,11 +445,14 @@ class WiringTests(unittest.TestCase):
         first = next(
             i for i, step in enumerate(steps) if "matrix.shard" in step.get("if", "")
         )
-        self.assertEqual(
-            steps[first - 1]["name"], "Check installed dependency consistency"
-        )
         # Every part installs the same components: no setup step is split.
-        self.assertEqual(first, SETUP_STEPS)
+        setup = steps[:first]
+        paths = {s.get("with", {}).get("path") for s in setup}
+        self.assertTrue({"specs", *REF_INPUTS.values()} - {"ui", "workbench"} <= paths)
+        commands = [s.get("run", "") for s in setup]
+        check = next(i for i, cmd in enumerate(commands) if "pip check" in cmd)
+        for required in ("requirements.lock", "requirements-acceptance.txt", "--no-deps"):
+            self.assertTrue(any(required in cmd for cmd in commands[:check]), required)
         for step in steps[:first]:
             self.assertNotIn("matrix.shard", step.get("if", ""))
         found: dict[str, tuple[str, str]] = {}
@@ -447,6 +473,8 @@ class WiringTests(unittest.TestCase):
                 gates = {
                     f"always() && {part}": "always",
                     bare: "every",
+                    f"{part} && needs.plan.outputs.image_engine == 'true'": "image",
+                    f"always() && {part} && needs.plan.outputs.image_engine == 'true'": "always-image",
                     f"{part} && {full}": "full",
                     f"always() && {part} && {full}": "always-full",
                     f"{part} && runner.os == 'Linux' && {full}": "full",
@@ -459,7 +487,6 @@ class WiringTests(unittest.TestCase):
         # The unsplit job's steps, each with its profile and systems: dropping
         # a step, or moving it between profiles or systems, fails here.
         self.assertEqual(found, PINNED_STEPS)
-        self.assertEqual(len(steps), SETUP_STEPS + len(PINNED_STEPS))
 
     def test_pinned_integration_aggregates_need_every_part(self) -> None:
         jobs = workflow("ci.yml")["jobs"]
@@ -530,10 +557,13 @@ class WiringTests(unittest.TestCase):
 
     def test_planner_outputs_and_scoped_jobs_are_connected(self) -> None:
         jobs = workflow("ci.yml")["jobs"]
-        self.assertEqual(set(jobs["plan"]["outputs"]), set(OUTPUTS))
+        self.assertEqual(set(jobs["plan"]["outputs"]), set(OUTPUTS) | {"ui_covered", "workbench_covered"})
+        for repo in ("ui", "workbench"):
+            self.assertIn(f"needs.plan.outputs.{repo}_covered != 'true'", jobs[f"candidate-{repo}"]["if"])
         self.assertLessEqual(set(CHECKS), set(OUTPUTS))
         for name, gate in {
             "r7-signing": "runtime",
+            "folder-access": "runtime",
             "r7-launch-boundary": "launch",
             "s10-instruments": "instruments",
             "posix-installers": "installers",

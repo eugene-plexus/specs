@@ -473,6 +473,16 @@ def render(result: Result) -> str:
     return f"{line}  npm {result.npm}" if result.npm else line
 
 
+def show_policy(repos_root: Path, trees: Sequence[Path]) -> None:
+    policy = repos_root / "specs" / "AGENTS.md"
+    if policy.is_file():
+        print(f"Current agent instructions: {policy.as_posix()}")
+        for tree in trees:
+            local = tree / "AGENTS.md"
+            if local.is_file() and local.read_text(encoding="utf-8") != policy.read_text(encoding="utf-8"):
+                print(f"  {local.as_posix()} differs. Check the current instructions before resuming.")
+
+
 def command_add(args: argparse.Namespace) -> int:
     check_branch(args.branch)
     repos_root = args.repos_root or default_repos_root()
@@ -482,6 +492,7 @@ def command_add(args: argparse.Namespace) -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         futures = [pool.submit(add_one, args, repos_root, args.root, repo, uv) for repo in repos]
         results = [future.result() for future in futures]
+    show_policy(repos_root, [result.path for result in results if not result.error])
     for result in results:
         print(render(result))
     return 1 if any(result.error for result in results) else 0
@@ -579,6 +590,7 @@ def command_list(args: argparse.Namespace) -> int:
     if not rows:
         print(f"no worktrees under {args.root.as_posix()}")
         return 0
+    show_policy(repos_root, [tree.path for _, name, tree in rows if name == "specs"])
     print(f"worktrees under {args.root.as_posix()} (ahead/behind as of the last fetch)")
     current = None
     for branch, name, tree in sorted(rows, key=lambda row: (row[0], row[1])):

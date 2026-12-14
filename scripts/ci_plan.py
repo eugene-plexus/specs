@@ -21,6 +21,7 @@ from pathlib import Path
 CHECKS = (
     "full",
     "runtime",
+    "image_engine",
     "launch",
     "installers",
     "dev",
@@ -122,6 +123,9 @@ def plan(
                 selected["installers"] = True
             if tested & {"agent", "library", "gateway", "inference-driver"}:
                 selected["macos"] = True
+        # The CPU image journey uses the server packages, never the static UI.
+        # Unknown files, unavailable history and full plans still run it.
+        selected["image_engine"] = selected["runtime"] and (pins | candidates) != {"ui"}
         for name in changed:
             path = Path(name)
             if (

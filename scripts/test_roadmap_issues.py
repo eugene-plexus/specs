@@ -104,6 +104,13 @@ def quiet(_: str) -> None:
     return None
 
 
+class SeparateRowsTests(unittest.TestCase):
+    def test_manual_briefs_cannot_be_reissued_by_the_generator(self):
+        data = {"rows": [make_row(76)], "separate": {"76": {"issue": None}}}
+        with self.assertRaisesRegex(ValueError, "76"):
+            roadmap_issues.check_data(data)
+
+
 class SizeTests(unittest.TestCase):
     def test_compound_sizes_map_to_the_larger_letter(self) -> None:
         cases = {
@@ -279,6 +286,8 @@ class BodyTests(unittest.TestCase):
         row = make_row(3, lane="DESIGN", contract="design only", design_state="full")
         body = roadmap_issues.render_body(row, self.lanes, {})
         self.assertIn("- The design is written in docs/design and names its calls:", body)
+        self.assertNotIn("must fail before", body)
+        self.assertIn("documentation checks", body)
 
     def test_summary_is_cut_after_the_title_it_starts_with(self) -> None:
         self.assertEqual(roadmap_issues.what_it_is(make_row(1)), "It does a thing people can see")
@@ -312,6 +321,20 @@ class BodyTests(unittest.TestCase):
         )
         again = roadmap_issues.render_body(row, self.lanes, {}, preserved=kept)
         self.assertTrue(roadmap_issues.same_text(again, edited))
+
+
+class RateTests(unittest.TestCase):
+    def test_secondary_limit_backs_off_for_reads(self) -> None:
+        from unittest.mock import patch, Mock
+
+        limited = Mock(returncode=1, stderr="HTTP 403: secondary rate limit")
+        with (
+            patch.object(roadmap_issues.subprocess, "run",
+                         side_effect=[limited, limited, Mock(returncode=0, stdout="ok")]),
+            patch.object(roadmap_issues.time, "sleep") as sleep,
+        ):
+            self.assertEqual(roadmap_issues.Gh("owner/repo")._run(["read"]), "ok")
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [60, 120])
 
 
 class RunTests(unittest.TestCase):

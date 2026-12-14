@@ -77,8 +77,8 @@ By making a contribution to this project, I certify that:
 
 This repo owns shared contracts, architecture/design documentation, cross-component
 release notes and acceptance records/scripts. Application implementation lives in
-the six active consumers: `agent`, `control`, `gateway`, `inference-driver`,
-`library`, and `ui`.
+sibling repositories. Ten use `SPECS_REF`, including `agent`, `control`, `gateway`,
+`inference-driver`, `library`, `site-host`, `store`, `tool-driver`, `ui` and `workbench`.
 
 A PR here should be one of:
 
@@ -112,22 +112,19 @@ After 1.0, breaking changes require a major version bump.
 
 ## Consumer Updates
 
-Publish the specs commit first. Each affected consumer then updates `SPECS_REF`
-and commits regenerated output with that pin. There are **six** consumers,
-including the TypeScript UI. No re-pin is needed for documentation-only changes.
+Push the specs branch first. Update `SPECS_REF` and commit regenerated output
+in each affected consumer. Check all plausible consumers for shared schemas
+or uncertain impact. Skip repinning for documentation alone.
 
 - Audit each consumer's codegen input list: a document rename or addition must
     move with a pin at which the path exists.
 - Generate both revisions and compare output; counting `$ref`s does not establish
     whether a shared-schema change affects generated models.
-- `control` generates from both `control.yaml` and `agent.yaml`; the UI generates
-    all five top-level API documents.
 - Keep `SPECS_REF` plain UTF-8 without a BOM. Windows PowerShell 5.1's
     `Set-Content -Encoding utf8` adds a BOM and breaks archive URLs.
 
-External contributions use PRs. The solo-maintainer workflow lands signed-off
-commits directly on `main`, with CI checked after pushing. Do not force-push or
-create branches as a side effect of a routine documentation update.
+External contributors open PRs. Agents follow [the shared workflow](AGENTS.md)
+on isolated branches. The authorized lead merges after CI and required review.
 
 ## Validation
 

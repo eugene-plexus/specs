@@ -6,20 +6,20 @@
     python scripts/ship.py --wait             # then wait until Edge carries it
     python scripts/ship.py --one-push         # merged specs commits ride with the pins
 
-It does every hop a pin needs, in the order CLAUDE.md gives: each repo's
+It does every hop a pin needs, in dependency order: each repo's
 `main` is pushed if it is ahead; `ui` and `workbench` get a `dist` commit
 built from that `main` (no worktree: the commit is assembled with a private
 index, so no stale `dist` checkout can be picked up); `workbench` and
 `site-host` are pinned in the agent, which is committed and pushed; then the
 specs manifest, both installers and their generated block are updated,
-committed and pushed. The verified image build then publishes Edge by
-themselves (`edge.yml`); `--wait` watches for that or names the failure.
+committed and pushed. The verified image build then publishes Edge
+automatically (`edge.yml`); `--wait` watches for that or names the failure.
 
 The pin commit is pushed alone (P11): merged specs commits that `main` holds
 beyond `origin/main` are pushed first, on their own, so their run plans their
 change and the pin push's run plans the pins only (the reduced profile). CI
 passes the pin push's run only once the merged work's run has passed
-(`scripts/previous_push.py`). New acceptance checks and workflow changes go
+(`scripts/previous_push.py`). New acceptance checks, fixtures and workflow changes go
 out with the component pins automatically. `--one-push` also requests this
 for other changes. CI remains a stable-release gate; it does not gate Edge.
 
@@ -52,6 +52,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import ci_plan
+from github_limits import rate_delay
 
 SPECS = Path(__file__).resolve().parent.parent
 ROOT = SPECS.parent
@@ -72,7 +73,7 @@ SHA = re.compile(r"[a-f0-9]{40}")
 # CI's job that holds a reduced-plan push to main until the push before it passed.
 #: What CI runs as a check: a merged change to one of these may need the new pins.
 GUARD_JOB = "The previous push to main passed CI"  # also checked by workflow wiring tests
-CI_CHECK = re.compile(r"\.github/workflows/[^/]+\.ya?ml|scripts/[^/]+-(acceptance|checks)\.(py|sh|mjs|js|ps1)")
+CI_CHECK = re.compile(r"scripts/fixtures/.+|\.github/workflows/[^/]+\.ya?ml|scripts/[^/]+-(acceptance|checks)\.(py|sh|mjs|js|ps1)")
 WB_PIN = re.compile(
     r"(workbench/archive/)([a-f0-9]{40})(\.tar\.gz\n  version: )([a-f0-9]{40})"
 )
@@ -465,7 +466,7 @@ def ship(
     # Tests for new component behavior cannot pass against the previous pins.
     # Put them and the pins on the remote together, before any run can start.
     if merged and not one_push and plans:
-        changed = git(SPECS, "diff", "--name-only", f"origin/main..{merged_head}").split()
+        changed = git(SPECS, "diff", "--name-only", "-z", f"origin/main..{merged_head}").split("\0")
         checks = [p for p in changed if CI_CHECK.fullmatch(p)]
         if checks:
             print(
@@ -540,35 +541,58 @@ def ship(
     return commit
 
 
-def gh_json(*args: str) -> object:
-    return json.loads(run(SPECS, "gh", *args, quiet=True) or "null")
+@dataclass
+class Diagnostics:
+    # Shared by the pre-push warning and the optional Edge watcher in this CLI.
+    resume: float = 0
+    limited: int = 0
+
+    def observe(self, response: str) -> None:
+        delay = rate_delay(response, self.limited)
+        if delay is None:
+            self.limited = 0
+            return
+        self.limited += 1
+        self.resume = time.perf_counter() + delay
+        print(f"GitHub rate limit. Pausing API diagnostics for {delay:.0f}s. Git checks continue.")
+
+
+API = Diagnostics()
+
+
+def gh_json(path: str) -> dict:
+    if time.perf_counter() < API.resume:
+        raise Stop("GitHub API diagnostics are paused")
+    try:
+        response = run(SPECS, "gh", "api", "--include", f"repos/eugene-plexus/specs/actions/{path}", quiet=True)
+    except Stop as error:
+        API.observe(str(error))
+        raise
+    headers, _, body = response.partition("\n\n")
+    API.observe(headers)
+    try:
+        data = json.loads(body)
+    except ValueError as error:
+        raise Stop(f"Invalid GitHub response: {error}") from error
+    if not isinstance(data, dict):
+        raise Stop("Expected a GitHub response object")
+    return data
+
+
+def workflow_runs(workflow: str, commit: str) -> list[dict]:
+    path = f"workflows/{workflow}/runs?head_sha={commit}&event=push&branch=main"
+    return gh_json(path).get("workflow_runs", [])
 
 
 def failed_main_run(commit: str) -> tuple[str, str] | None:
-    """(conclusion, URL) when the newest finished CI run of `commit`'s push to
-    main did not pass; None when it passed, is running, or GitHub cannot say."""
+    """Report a previous failure when GitHub can tell us about it."""
     try:
-        runs = gh_json(
-            "run",
-            "list",
-            "--workflow",
-            "ci.yml",
-            "--commit",
-            commit,
-            "--event",
-            "push",
-            "--branch",
-            "main",
-            "--json",
-            "databaseId,status,conclusion,url",
-        )
-    except (Stop, ValueError):
+        runs = workflow_runs("ci.yml", commit)
+    except Stop:
         return None
-    newest = max(
-        runs if isinstance(runs, list) else [], key=lambda entry: entry["databaseId"], default=None
-    )
+    newest = max(runs, key=lambda entry: entry["id"], default=None)
     if newest and newest["status"] == "completed" and newest["conclusion"] != "success":
-        return newest["conclusion"], newest["url"]
+        return newest["conclusion"], newest["html_url"]
     return None
 
 
@@ -580,7 +604,7 @@ def wait_for_edge(commit: str, minutes: float) -> int:
     """
     deadline = time.perf_counter() + minutes * 60
     started = time.perf_counter()
-    reported: set[tuple[str, int, str]] = set()
+    reported: set[tuple[str, int, str | None]] = set()
     diagnostics: set[str] = set()
     while time.perf_counter() < deadline:
         git(SPECS, "fetch", "-q", "origin", "edge")
@@ -593,31 +617,17 @@ def wait_for_edge(commit: str, minutes: float) -> int:
             print("On an install: Machines -> the machine's update card -> Check now, then Update.")
             return 0
         for workflow in ("ci.yml", "container.yml"):
+            if time.perf_counter() < API.resume:
+                break
             try:
-                runs = gh_json(
-                    "run",
-                    "list",
-                    "--workflow",
-                    workflow,
-                    "--branch",
-                    "main",
-                    "--commit",
-                    commit,
-                    "--event",
-                    "push",
-                    "--json",
-                    "databaseId,status,conclusion",
-                )
-                for entry in runs if isinstance(runs, list) else []:
-                    key = (workflow, entry["databaseId"], entry["conclusion"])
+                for entry in workflow_runs(workflow, commit):
+                    key = (workflow, entry["id"], entry["conclusion"])
                     if entry["status"] == "completed" and entry["conclusion"] in (
                         "failure",
                         "timed_out",
                     ) and key not in reported:
+                        jobs = gh_json(f"runs/{entry['id']}/jobs?per_page=100")
                         reported.add(key)
-                        jobs = gh_json(
-                            "run", "view", str(entry["databaseId"]), "--json", "jobs"
-                        )
                         failed = [
                             j["name"]
                             for j in (jobs or {}).get("jobs", [])
@@ -625,7 +635,7 @@ def wait_for_edge(commit: str, minutes: float) -> int:
                         ]
                         label = "CI" if workflow == "ci.yml" else "Container image"
                         print(f"{label} failed for {commit[:7]}: {', '.join(failed) or entry['conclusion']}")
-                        print(f"  gh run view {entry['databaseId']} --log-failed")
+                        print(f"  gh run view {entry['id']} --log-failed")
                         print(
                             "  CI does not gate Edge; fix it before a stable release."
                             if workflow == "ci.yml" else

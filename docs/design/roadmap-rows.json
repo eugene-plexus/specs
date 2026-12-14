@@ -1,5 +1,27 @@
 {
  "generated": "2026-10-21",
+ "separate": {
+  "76": {
+   "title": "Gemini CLI, SDK and Antigravity setup recipes",
+   "issue": null
+  },
+  "77": {
+   "title": "Antigravity and Gemini CLI subscription backends",
+   "issue": null
+  },
+  "78": {
+   "title": "Gemini Files, cachedContents and CLI acceptance",
+   "issue": 150
+  },
+  "79": {
+   "title": "MCP server and Antigravity plugin",
+   "issue": 156
+  },
+  "81": {
+   "title": "Agent instructions and CI cleanup",
+   "issue": 158
+  }
+ },
  "lanes": {
   "OPS": [
    1,

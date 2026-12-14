@@ -411,6 +411,16 @@ class RemoveAndListTests(WorktreeCase):
         self.assertEqual(code, 0, out)
         self.assertFalse(path.exists())
 
+    def test_add_points_to_shared_policy_and_flags_a_different_copy(self) -> None:
+        repo = self.make_repo("specs", {"AGENTS.md": "Historical instructions"})
+        policy = repo / "AGENTS.md"
+        policy.write_text("Current instructions", encoding="utf-8")
+        code, out, _ = self.call("add", "old-row", "specs", "alpha", "--no-venv")
+        self.assertEqual(code, 0)
+        self.assertIn(policy.as_posix(), out)
+        self.assertIn("differs", out)
+        self.assertEqual((self.root / "old-row/specs/AGENTS.md").read_text(), "Historical instructions")
+
     def test_list_shows_branch_state_and_sync(self) -> None:
         self.assertEqual(self.call("add", "row-l1", "alpha", "beta", "--no-venv")[0], 0)
         (self.tree("row-l1", "alpha") / "scratch.txt").write_text("x", encoding="utf-8")

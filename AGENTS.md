@@ -1,93 +1,93 @@
-# Rules for coding agents (every harness)
+# Coding agents in Eugene Plexus
 
-These rules apply to every coding agent in this project: Claude Code, Codex,
-Copilot, Gemini and any other. Troy approved them on 2026-10-21
-([development plan](docs/design/development-plan.md)).
+Use this policy across repositories and harnesses. The [development plan](docs/design/development-plan.md)
+records decisions. A prior session's brief, permission or pause expires with its scope.
+If a worktree has old instructions, check the current policy in the primary specs checkout.
 
-The component repositories are siblings of this one (`../agent`, `../ui`,
-`../workbench`, ...). This repository holds the contracts, the installers,
-the release pins and the [roadmap](docs/design/roadmap.md).
+## Choose the work
 
-## Roles
+- Read-only investigations need no issue lifecycle. For a small fix use the
+  existing issue and one outcome comment. Track unrelated defects in the
+  repository that owns the fix. Leave ideas as ideas until requested.
+- For coordinated [roadmap](docs/design/roadmap.md) work the lead writes a
+  brief on a specs issue with the `row` label. Identify it by repository and
+  issue number. Assign it, set `status:building` and respect its scope, reserved
+  files and migration numbers. Size parallel work to conflicts and CI capacity.
+- Builders edit branches only. One authorized lead checks every diff, merges
+  and runs `scripts/ship.py`. Builders never commit or push `main` or run that
+  script. High-risk work gets independent review by a second model.
+- Continue within the current request through compaction. Tell Troy what was
+  verified and what remains, in short, direct lists.
 
-- **Builder:** you build one roadmap row, on a branch, until its CI is green.
-  The row's GitHub issue in this repository (label `row`) is your brief.
-- **Orchestrator:** one Claude Code session. It writes the briefs, reads every
-  diff, merges to `main` and runs `scripts/ship.py`.
-- **Reviewer:** a second model that reviews each high-risk row while its CI
-  runs.
+## Build and test
 
-## Your work
+- Use `python scripts/worktree.py add r<row>-<slug> <repo> [<repo> ...]`
+  or a descriptive fix branch. Use `--no-venv` for prose alone. Use each
+  worktree's own environment for its code. A shared editable install can
+  silently test the wrong checkout.
+- Push OpenAPI changes on the specs branch first. Update `SPECS_REF` and
+  regenerate in affected consumers. Check every plausible consumer of a
+  shared or uncertain change. Keep pins UTF-8 without BOM. Skip repinning
+  for prose. See [Contributing](CONTRIBUTING.md).
+- For behavior changes and repairs, first demonstrate the failure with a new
+  or existing test. For refactoring use existing behavior tests, for generated
+  files verify reproducibility and consumers, and for prose check links and
+  integrity. Run focused checks locally. Full suites and acceptance run in CI.
+- Never touch a live install. Clear all `EUGENE_PLEXUS_*` variables before
+  starting a test agent. Use isolated ports outside 8079–8083. Preserve user
+  work and persistent test accounts. Restore mutations from a copy. Ask Troy
+  before elevation, including Windows service or UAC validation.
+- Stage by path. Never use `git add -A` in `agent` because runtime configs may
+  contain secrets. Sign off with `git commit -s`. Run configured pre-commit
+  checks once, via the commit hook if installed, otherwise on staged files.
+- Push each branch. For two or more repositories use the automatic specs
+  run with matching inputs. Use `python scripts/branch-ci.py <branch>` if
+  inputs moved or a specs branch is absent. One observer tracks each run by
+  URL and revision. A shell timeout leaves the result pending.
+- For auth, privileges, destructive operations, migrations, installers or
+  publication gates, cover the risk with real CI acceptance. At push set
+  `status:review` and start independent review while CI runs. Fix blockers.
+  Never silently rerun a flake. Fix it or open an issue and skip with
+  `reason="<repo>#<issue>: ..."`. See [testing policy](docs/maintenance/testing-and-release.md).
 
-- Work only on the row in your issue. Its brief says what to change, which
-  files, the test, the risk and the done-when.
-- Assign the issue to yourself, and set its label to `status:building`.
-- Never commit to `main`. Never push `main`. Never run `scripts/ship.py`.
-- Make a worktree for your branch, named after the row:
-  `python scripts/worktree.py add r<row>-<slug> <repo> [<repo> ...]`.
-  It gives each Python repository its own `.venv`. Never work in the `main`
-  checkouts. A worktree that uses the `main` checkout's venv tests the `main`
-  checkout's code.
-- Do not edit a file that the brief's "Do not change" line names: another
-  lane owns it now.
-- Change a contract (`openapi/*.yaml`) first, on the specs branch. Push it.
-  Set `SPECS_REF` in each consumer to that specs commit, and regenerate from
-  that repository's own `.venv`. Never write `SPECS_REF` with PowerShell
-  `Set-Content -Encoding utf8` (the BOM breaks the archive URL).
-- Commit with `git commit -s` (DCO). Stage files by path. Never `git add -A`
-  in `agent`: its runtime configs can hold secrets.
-- Push your branch in every repository you change. CI starts by itself.
+## Decisions and completion
 
-## Tests
+- Build the recommended option for open design calls. Send the decision ID
+  and recommendation to the lead. Keep one editable answer in the private
+  calls file. Disclose defaults that delete data or store chats somewhere new
+  directly to Troy, even when enabling them is the better product choice.
+  A design default grants no permission to operate on live data.
+- Record the result, tested commits, CI links, review and defaults on the
+  issue. Keep private details out. Update design when a decision changed.
+  Set `status:green` only after required CI and review pass.
 
-- Write the test that fails without your change, first.
-- Locally, run the tests for the files you changed and the pre-commit hooks.
-  Do not run full suites or acceptance scripts: CI runs them.
-- If you change two or more repositories, CI on the specs branch runs the
-  cross-repository integration with your branches. To start it by hand:
-  `python scripts/branch-ci.py <branch>`.
-- A high-risk row (auth, privileges, destructive file operations, migrations,
-  installers, publication gates) also gets an acceptance script that runs in
-  CI. Set the issue to `status:review`; the reviewer starts.
-- A flaky test is never re-run silently. Fix it, or skip it with
-  `reason="<repo>#<issue>: ..."` and open that issue.
-- Never run an acceptance script on the default ports (8079-8083). Clear every
-  `EUGENE_PLEXUS_*` variable in anything that starts an agent. Never touch the
-  live install.
+## Merge and publication
 
-## Open questions and calls
+- A green branch may catch up without new CI when the merge is clean, no
+  files overlap and candidate inputs are unchanged (MERGE-REBASE). If only
+  `.github/workflows/ci.yml` overlaps, a clean merge and passing local
+  `scripts/test_ci_workflows.py` suffice (MERGE-CIYML). Otherwise rerun CI.
+  Merge `main` into pinned specs branches to preserve reachable commits.
+  Fix or revert a merge that breaks `main` first.
+- Keep checks that need pending component pins in the lead's local merge
+  until `ship.py` can publish them together. Use `--one-push` for coupled
+  helpers outside automatic detection. Re-resolve changed dependencies with
+  `python scripts/release-inputs.py --resolve --uv <uv>`.
+- Batch related Edge changes when useful. Ship when ready and authorized.
+  Respect GitHub's actual retry and reset signals for the affected requests.
+  See [GitHub access](docs/maintenance/testing-and-release.md#github-access).
+  Edge advances on a verified matching image. Fix red CI before stable release.
+- Publish a stable release only for Troy's explicit request or an explicitly
+  approved release milestone, within the [version policy](docs/design/roadmap.md#releases).
+  Routine patches accumulate on Edge. Keep all release qualification gates.
 
-- A question for Troy goes on your issue as a comment. The orchestrator adds
-  it to Troy's calls file. Meanwhile, build the recommended option.
-- A default that deletes data, or keeps people's chats somewhere new, may ship
-  on when it is better for the project. Say so in your issue comment, so the
-  orchestrator can call it out to Troy.
-
-## When you finish
-
-- Comment on your issue: what changed, what building found, and the defaults
-  you built for open calls.
-- When CI is green in every repository, set the issue to `status:green`.
-- The orchestrator rebases if needed, merges, and ships at most once an hour.
-- **A clean catch-up needs no new CI run (MERGE-REBASE, Troy 2026-10-21).** A branch
-  whose CI was green on its head may merge after catching up with `main` without a
-  new run, when the catch-up is clean and no commit `main` gained touches the same
-  files. Otherwise CI runs again. A specs branch that other repos pin catches up by
-  merging `main` in, so the pinned commits stay reachable. A merge that turns `main`
-  red is fixed or reverted before anything else.
-- **The shared workflow file overlaps only line by line (MERGE-CIYML, Troy
-  2026-10-22).** When `.github/workflows/ci.yml` is the only file a catch-up shares
-  with `main`, the catch-up merges cleanly and `scripts/test_ci_workflows.py` passes
-  locally, the branch merges without a new run. Any other overlapping file still
-  runs CI again.
-
-## Product rules (every change)
+## Product rules
 
 - A setting never shows a value other than the one in effect.
 - A failure names its observed cause.
 - An easy default for a person with no technical knowledge, and always an
   override for an expert.
-- What an operator can configure, the GUI can configure.
+- Expose operator settings in the GUI. Developer-only test switches are exempt.
 - No terminal steps for end users.
 - A bad config never stops a component from starting; its config endpoints
   stay reachable.
@@ -96,12 +96,14 @@ the release pins and the [roadmap](docs/design/roadmap.md).
 - UI text leads with the state or the action, in one line. No internals.
 - Write in the spirit of ASD-STE100: direct sentences, one action per step,
   one word for one meaning.
-- Out-of-scope bugs go in a GitHub issue on the repository that owns the fix.
+- Keep product promises. Test our integration with third-party tools. Do not
+  weaken the promised behavior or rewrite copy to make a check pass.
 
 ## Architecture (immutable)
 
-- Polyrepo with this shared specs repository. Components share schemas,
-  never code.
+- Polyrepo with this shared specs repository. Components share schemas.
+  Shared code is limited to the reviewed modules in `platform/manifest.json`
+  and their verified vendored copies.
 - OpenAPI 3.1 for everything. Codegen: `datamodel-code-generator` and
   `openapi-python-client` for Python, `openapi-typescript` for TypeScript.
   Never the Java `openapi-generator`.
@@ -111,14 +113,3 @@ the release pins and the [roadmap](docs/design/roadmap.md).
   `PATCH /v1/config`.
 - One HTTP client per instance, built through the repository's `_http.py`.
 - `time.perf_counter()` for durations, never `time.monotonic()`.
-
-## Edge
-
-`scripts/ship.py` (the orchestrator runs it) pushes `main`, builds the `ui`
-and `workbench` `dist` commits, pins Workbench and the site host in the
-agent, updates `release/manifest.json` and both installers, and pushes this
-repository. The `edge` branch moves when the container image for the same
-content is verified; CI does not gate it. A red CI on `main` is fixed before
-a release. If a dependency changed, `ship.py` stops and asks for the lock to
-be re-resolved:
-`python scripts/release-inputs.py --resolve --uv <uv>`.

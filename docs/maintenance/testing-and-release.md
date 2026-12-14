@@ -1,26 +1,25 @@
 # Testing and release policy
 
-Approved 2026-10-17; work slices revised 2026-10-21 (development plan P2, P3,
-P5, P10: [`development-plan.md`](../design/development-plan.md)). Edge is for
-rapid development; Release is a separately qualified immutable candidate. Keep
-existing regression tests, but stop repeating release qualification for every
-work slice.
+Updated 2026-12-14. Follow [the shared workflow](../../AGENTS.md) for
+branch isolation, review and publication authority. Edge is for rapid
+development. A stable release qualifies an immutable candidate separately.
 
 ## Work slices
 
-The merge gate is green CI on the branch. A builder runs only the tests for
-the files it changed and the pre-commit hooks locally.
+Run focused tests and configured commit hooks once locally. Full suites
+and acceptance run in CI. Reuse existing evidence while its inputs match.
 
 | Change | Required before merge |
 | --- | --- |
 | Documentation or metadata only | Applicable integrity, link and whitespace checks |
+| Mechanical refactor | Existing tests of the affected behavior |
+| Generated output | Reproduce generation and check affected consumers |
 | Routine behavior | A regression test that fails without the change; green CI on the branch |
 | Cross-component behavior | The same, plus the specs branch integration in CI (`scripts/branch-ci.py <branch>`, or a specs branch of the same name) |
 | Auth, privileges, destructive filesystem operations, migrations, installers, publication | The same, plus an acceptance script that runs in CI on real Linux and Windows processes, and one adversarial review by a second model while CI runs. Only a blocker finding stops the merge. A change to the Windows service or UAC also gets one elevated run on the maintainer's machine |
 
-No acceptance record, run document or handoff for a row: its GitHub issue
-holds the brief and status, and the design doc gets a short "what building
-found". A release keeps its acceptance record. Reuse a suitable existing test.
+Keep the result on the issue and record any new design decision once.
+A release keeps its acceptance record. Reuse a suitable existing test.
 An acceptance defect gets a regression that fails without the repair.
 Sabotage a new or changed critical check once; do not replay unchanged
 mutations for every edit. Never restore sabotage with a destructive checkout
@@ -41,7 +40,10 @@ unrecognized inputs select full coverage. Only explicit documentation paths,
 semantically unchanged release metadata and known component-pin changes receive
 the reduced plan. Markdown fixtures under scripts are not documentation.
 
-- Documentation-only changes skip runtime acceptance.
+- Documentation-only changes skip runtime acceptance, including folder access.
+  Runtime plans keep folder access on Windows and Linux. A known UI-only pin
+  or candidate can skip the CPU image engine journey. Unknown inputs and
+  full plans run it.
 - Manifest formatting retains input-integrity checks but no runtime or image build.
 - Component pins run the existing signing, stolen-key, profiles, eligibility,
   runtime-stop, local-routing, OIDC and packaged Workbench smoke checks on Linux
@@ -63,12 +65,27 @@ change of its component; a site-host candidate selects full coverage, as a
 site-host ship does. `scripts/branch-ci.py <branch>` dispatches the same run
 by hand, after component branches move or when specs has no such branch.
 
-Superseded branch and PR validation may be canceled. Each push to `main` runs
-to the end, never canceled or held behind another push; so does each dispatch,
-weekly run and call from another workflow (Release qualification's included). `ship.py` pushes
-merged specs commits first and its pin commit alone (P11), so the pin push
-plans the pins only; `--one-push` keeps them together for a merged script that
-needs the new component code. A reduced plan on `main` trusts the previous
+On automatic specs branch pushes, a successful push on the exact UI or
+Workbench commit can supply its individual Linux suite. Verify the source,
+job, steps, runtime version and commands. Missing or incompatible results
+run the suite here. Keep cross-component tests and qualification intact.
+Manual dispatches run their own checks.
+
+Use **Windows harness diagnostic** to investigate teardown separately.
+The chosen specs commit supplies the manifest. Optional full agent and
+control commit IDs override their respective pins. Each run logs the
+three revisions and results. Only regular CI supplies merge evidence.
+
+A new branch push can cancel a superseded branch run. Preserve every
+`main` push, dispatch, scheduled run and qualification. Keep both weekly
+runs. They compare different vendoring inputs and provide independent
+early warning. The release rehearsal grants no publication authority.
+
+For independent changes, `ship.py` can push merged specs commits first
+and pins separately. Keep dependent checks local until the matching pins
+can go with them. Workflow changes, acceptance scripts, checks and fixtures
+are detected automatically. For other coupled helpers use `--one-push`.
+A reduced plan on `main` trusts the previous
 push's run for everything it did not change, so that run passes only after the
 previous push's CI has passed (`scripts/previous_push.py`); the chain ends at a
 run that planned full coverage. A red run on `main` therefore holds every later
@@ -77,6 +94,19 @@ full-plan push lands. Qualification and
 publication are not canceled in progress. The reusable platform/service workflows no longer
 also run independently for the same push. Component repositories retain their
 own CI; this change does not remove their unit suites or codegen checks.
+
+## GitHub access
+
+There is no fixed minimum interval between Edge shipments. Batch related
+changes and pause only the affected access when [GitHub reports a limit](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately).
+Respect `Retry-After` and an exhausted bucket's `X-RateLimit-Reset`, waiting
+until both permit another request. Without a time, back off from one minute,
+doubling to a bounded interval. Ordinary permission errors need diagnosis.
+Check the remote state before retrying a write with an uncertain result.
+
+`ship.py --wait` pauses optional REST diagnostics on throttling and still
+checks the Edge Git ref. Required checks and publication receipts stay
+mandatory. When required evidence is unavailable, wait for it.
 
 ## Edge publication
 

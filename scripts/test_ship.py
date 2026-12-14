@@ -165,6 +165,12 @@ class ShipTests(unittest.TestCase):
         self.assertIn("the pin commit would be pushed alone", output)
         self.assertEqual(git(self.specs, "rev-parse", "HEAD"), self.merged)
 
+    def test_fixtures_travel_with_pending_pins(self) -> None:
+        write(self.specs / "scripts/fixtures/new answer.json", "{}")
+        commit(self.specs, "Check uses a new fixture")
+        shipped, _ = self.ship(dry_run=False)
+        self.assertEqual(self.pushes(), [self.initial, shipped])
+
     def test_a_merged_ci_check_travels_with_the_pins_it_can_require(self) -> None:
         _, output = self.ship(dry_run=True)
         self.assertNotIn("--one-push", output, "scripts/new-check.py is not a CI check")
@@ -279,6 +285,40 @@ class ShipTests(unittest.TestCase):
 
 
 class EdgeWaitTests(unittest.TestCase):
+    def test_rate_limit_delays_only_the_api(self) -> None:
+        with (
+            patch.object(ship, "git", return_value=B),
+            patch.object(ship, "is_ancestor", side_effect=[False, False, True]),
+            patch.object(ship, "run", side_effect=ship.Stop("HTTP 429: rate limited")) as api,
+            patch.object(ship, "API", ship.Diagnostics()),
+            patch.object(ship.time, "sleep"),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(ship.wait_for_edge(A, 5), 0)
+        self.assertEqual(api.call_count, 1)
+        self.assertIn("HTTP 429", output.getvalue())
+
+    def test_github_wait_uses_the_longer_deadline_and_ignores_permission_errors(self) -> None:
+        with patch.object(ship.time, "time", return_value=1000):
+            self.assertEqual(ship.rate_delay("HTTP 429\nRetry-After: 91"), 91)
+            self.assertEqual(ship.rate_delay(
+                "HTTP/2.0 403 Forbidden\nX-RateLimit-Remaining: 0\n"
+                "X-RateLimit-Reset: 1240\nRetry-After: 20"
+            ), 240)
+            self.assertEqual(ship.rate_delay("HTTP 403: secondary rate limit", 2), 240)
+            self.assertIsNone(ship.rate_delay("HTTP 403: permission denied"))
+
+    def test_last_available_request_pauses_further_diagnostics(self) -> None:
+        response = "HTTP/2.0 200 OK\nX-RateLimit-Remaining: 0\nX-RateLimit-Reset: 1210\n\n{}"
+        with (
+            patch.object(ship.time, "time", return_value=1000),
+            patch.object(ship, "run", return_value=response) as call,
+            patch.object(ship, "API", ship.Diagnostics()),
+        ):
+            self.assertEqual(ship.gh_json("example"), {})
+            self.assertIn("--include", call.call_args.args)
+            self.assertGreater(ship.API.resume, ship.time.perf_counter() + 209)
+
     def test_diagnostic_api_failure_does_not_end_the_edge_wait(self) -> None:
         with (
             patch.object(ship, "git", return_value=B),
@@ -295,9 +335,9 @@ class EdgeWaitTests(unittest.TestCase):
 
         def runs(*args: str) -> object:
             calls.append(args)
-            if args[:2] == ("run", "view"):
+            if "/jobs" in args[0]:
                 return {"jobs": [{"name": "test", "conclusion": "failure"}]}
-            return [{"databaseId": 5, "status": "completed", "conclusion": "failure"}]
+            return {"workflow_runs": [{"id": 5, "status": "completed", "conclusion": "failure"}]}
 
         with (
             patch.object(ship, "git", return_value=B),

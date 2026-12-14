@@ -37,6 +37,8 @@ import time
 from pathlib import Path
 from typing import Any, Protocol
 
+from github_limits import rate_delay
+
 ROOT = Path(__file__).resolve().parent.parent
 ROWS_FILE = ROOT / "docs/design/roadmap-rows.json"
 REPO = "eugene-plexus/specs"
@@ -289,10 +291,12 @@ def render_body(
             f"{filled('Store migration number (Workbench only)')}",
             "",
         ]
+    test_key = "The test that must fail before the change"
+    if row["contract"].strip() == "design only" and not preserved.get(test_key):
+        lines += ["**Validation:** Run the applicable documentation checks.", ""]
+    else:
+        lines += [f"**{test_key}:** {filled(test_key)}", ""]
     lines += [
-        f"**The test that must fail before the change:** "
-        f"{filled('The test that must fail before the change')}",
-        "",
         "**Done when:**",
         "",
         *[f"- {item}" for item in done],
@@ -379,7 +383,12 @@ class Gh:
                     time.sleep(self.pause)
                 return done.stdout
             message = done.stderr.strip()
-            if re.search(r"rate limit|secondary|abuse|HTTP 5\d\d", message, re.I) and attempt < 5:
+            delay = rate_delay(message, attempt)
+            if delay is not None and attempt < 5:
+                print(f"GitHub rate limit. Waiting {delay:.0f}s.", file=sys.stderr)
+                time.sleep(delay)
+                continue
+            if not write and re.search(r"HTTP 5\d\d", message) and attempt < 5:
                 time.sleep(30 * (attempt + 1))
                 continue
             raise RuntimeError(f"gh {' '.join(args[:3])} failed: {message}")
@@ -493,6 +502,8 @@ def check_data(doc: dict[str, Any]) -> None:
     if len(set(numbers)) != len(numbers):
         raise ValueError("the data file lists a row twice")
     for row in rows:
+        if str(row["row"]) in doc.get("separate", {}):
+            raise ValueError(f"row {row['row']} is tracked separately")
         core_labels(row)
         for needed in row["needs"]:
             if needed not in numbers:
@@ -544,6 +555,9 @@ def run(
             out(
                 f"warning: #{issue['number']} repeats row {number} (#{existing[number]['number']}); left alone"
             )
+        elif str(number) in doc.get("separate", {}):
+            if doc["separate"][str(number)]["issue"] != issue["number"]:
+                out(f"warning: check separate row {number} against #{issue['number']}")
         elif number not in by_row:
             out(
                 f"warning: #{issue['number']} is for row {number}, which is not in the data; left alone"

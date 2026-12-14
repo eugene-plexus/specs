@@ -13,9 +13,15 @@ and the milestones of
 [`local-inference-control-plane.md`](../history/local-inference-control-plane-milestones.md).
 The order is a first draft for Troy; his setups review may move rows.
 
-**What is on it.** Only work left to build. An item that owed nothing but a
-person's test was cleared (Troy, 2026-10-21); see "Cleared". Bugs live in
-GitHub issues, not here.
+**Track work by repository and issue number.** This catalogue includes
+completed designs. Check GitHub for current status. In [the issue queue](roadmap-rows.json)
+`separate` reserves manually tracked numbers outside bulk issue generation.
+Rows 76 and 77 refer to Gemini setup and CLI backends. No specs issue is
+linked for either. An old branch name is insufficient to identify a row.
+[78](https://github.com/eugene-plexus/specs/issues/150),
+[79](https://github.com/eugene-plexus/specs/issues/156) and
+[80](https://github.com/eugene-plexus/specs/issues/157) are complete.
+[81](https://github.com/eugene-plexus/specs/issues/158) tracks development tooling.
 
 **The order (Troy, 2026-10-21).** What is more fundamental comes first: work
 that costs more the later it is done, such as contracts other slices build
@@ -32,12 +38,15 @@ the most people comes first.
 
 ## Releases
 
-Troy, 2026-10-22: release at every good pause point. A project that goes a
-long time without a release looks dead. A release point comes when a group
-of rows is complete and nothing half-built sits under it. When its rows are
-merged and Edge carries them, the orchestrator runs
-`python scripts/release.py vX.Y.Z` in the background (Edge ships stop while
-it qualifies).
+Batch routine changes on Edge. The lead starts stable qualification for a
+version Troy requests or a milestone explicitly approved for release.
+Review urgent stable fixes separately on the affected release line.
+Keep versions within v0.7.x until Troy changes the ceiling. Pause Edge
+shipping during qualification. See the [release policy](../maintenance/testing-and-release.md#release-qualification).
+
+A request or hold applies to its stated scope. The December v0.7.6 pause
+ended with that session. Neither elapsed time nor a completed row authorizes
+a release. The following October milestones are historical planning notes.
 
 | Release | When these rows are merged | Why it is a pause point |
 |---|---|---|
@@ -45,23 +54,13 @@ it qualifies).
 | v0.5.0 | 8, 32, 46 and 75, with the agent#38 and agent#34 fixes; 31i, 36 and 54 | **Released 2026-10-27.** Everything row 11 needs is in, and the gateway's queue changes next. The Mac system service, Skills, the limit on frozen trust and the version in the console reach stable before routing changes under them |
 | v0.6.0 | 11, 12, 13 and 59 | Part 1 is complete: one fair queue, metric names that last, checked engine updates |
 | v0.7.0 | the rest of part 2 (14, 15, 18, 20) | Speed work complete |
-| v0.7.x (next) | 67a (all three parts) | Local images work end to end: a pause point that people can name |
-| v0.7.x | the end of each later part (3, 4, 5, 6), or a week's work | Each part is a set of features a person can name |
 
-- **No version above v0.7** (Troy, 2026-10-27). Release points after v0.7.0
-  are patch releases (v0.7.1, v0.7.2, ...) until Troy decides otherwise.
-- **At least one release a week.** If a week passes with no release point,
-  release at the next moment when `main` is green and Edge carries it.
-- **A fix for a stable release** goes out as a patch release from its tag
-  (row 6) when it is ready. It does not wait for a release point.
-- When rows are added or moved, look again for release points.
-
-## 0. Now: local image models first (Troy, 2026-12-08)
+## 0. Local image models (Troy, 2026-12-08)
 
 Troy paused the rest of the roadmap and put row 67 at the front. No open row
 is needed for it to work correctly: row 61 (LoRA adapters for chat models)
 and row 73 (vLLM installs) reuse what 67a builds, not the other way round.
-Rows 76-79 (Gemini and Antigravity, prioritised the same day) come next.
+See [issue 94](https://github.com/eugene-plexus/specs/issues/94) for remaining media work.
 
 | # | Slice | From | Size | Risk | Who | Why here, and what it needs |
 |---|---|---|---|---|---|---|

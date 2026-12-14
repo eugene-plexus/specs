@@ -141,6 +141,7 @@ jobs:
     outputs:
       full: ${{ steps.select.outputs.full }}
       runtime: ${{ steps.select.outputs.runtime }}
+      image_engine: ${{ steps.select.outputs.image_engine }}
       launch: ${{ steps.select.outputs.launch }}
       installers: ${{ steps.select.outputs.installers }}
       dev: ${{ steps.select.outputs.dev }}
@@ -153,7 +154,9 @@ jobs:
       # on a branch push the component's same-named branch; empty is the pin.
       base: ${{ steps.select.outputs.base }}
       main_refs: ${{ steps.select.outputs.main_refs }}
+      ui_covered: ${{ steps.reuse.outputs.ui_covered }}
       ui_ref: ${{ steps.select.outputs.ui_ref }}
+      workbench_covered: ${{ steps.reuse.outputs.workbench_covered }}
       workbench_ref: ${{ steps.select.outputs.workbench_ref }}
       agent_ref: ${{ steps.select.outputs.agent_ref }}
       control_ref: ${{ steps.select.outputs.control_ref }}
@@ -215,6 +218,13 @@ jobs:
               if os.environ.get(f'{name.upper()}_REF'):
                   command += ['--ref', f"{name}={os.environ[f'{name.upper()}_REF']}"]
           subprocess.run(command, check=True)
+      - name: Check individual suites already passed on these component commits
+        id: reuse
+        if: github.repository == 'eugene-plexus/specs' && github.event_name == 'push' && github.ref != 'refs/heads/main'
+        env:
+          UI_REF: ${{ steps.select.outputs.ui_ref }}
+          WORKBENCH_REF: ${{ steps.select.outputs.workbench_ref }}
+        run: python scripts/ci_candidates.py
       - name: Record immutable CI inputs
         uses: actions/upload-artifact@v4
         with:
@@ -528,7 +538,7 @@ jobs:
       # small real image model (sd-turbo Q4_0, 1.8 GB, cached by its sha256) under the
       # agent's supervisor, and a real driver makes a 512x512 PNG. No graphics card.
       - name: Keep the row 67a image model between runs
-        if: matrix.shard == 'L3' || matrix.shard == 'W3'
+        if: (matrix.shard == 'L3' || matrix.shard == 'W3') && needs.plan.outputs.image_engine == 'true'
         uses: actions/cache@v4
         with:
           path: .cache/row67a-models
@@ -536,10 +546,10 @@ jobs:
           key: row67a sd-turbo q4_0
           enableCrossOsArchive: true
       - name: A local image model on stable-diffusion.cpp, CPU only (row 67a)
-        if: matrix.shard == 'L3' || matrix.shard == 'W3'
+        if: (matrix.shard == 'L3' || matrix.shard == 'W3') && needs.plan.outputs.image_engine == 'true'
         run: python specs/scripts/row67a-sd-cpp-acceptance.py --output .codex-tmp/row67a --models .cache/row67a-models
       - name: Keep row 67a evidence
-        if: always() && (matrix.shard == 'L3' || matrix.shard == 'W3')
+        if: always() && (matrix.shard == 'L3' || matrix.shard == 'W3') && needs.plan.outputs.image_engine == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: row67a-sd-cpp-${{ matrix.shard }}
@@ -1039,6 +1049,7 @@ jobs:
 
   folder-access:
     needs: plan
+    if: needs.plan.outputs.runtime == 'true'
     name: Row 23 folder access (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -1481,7 +1492,7 @@ jobs:
 
   candidate-ui:
     needs: plan
-    if: needs.plan.outputs.ui_ref != ''
+    if: needs.plan.outputs.ui_ref != '' && needs.plan.outputs.ui_covered != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -1539,7 +1550,7 @@ jobs:
 
   candidate-workbench:
     needs: plan
-    if: needs.plan.outputs.workbench_ref != ''
+    if: needs.plan.outputs.workbench_ref != '' && needs.plan.outputs.workbench_covered != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
