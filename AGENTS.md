@@ -85,8 +85,9 @@ If a worktree has old instructions, check the current policy in the primary spec
 
 - A setting never shows a value other than the one in effect.
 - A failure names its observed cause.
-- An easy default for a person with no technical knowledge, and always an
-  override for an expert.
+- Provide an easy default for beginners and an override for experts.
+- Support the hardware people own. Detect each GPU and use its real memory
+  for fit decisions.
 - Expose operator settings in the GUI. Developer-only test switches are exempt.
 - No terminal steps for end users.
 - A bad config never stops a component from starting; its config endpoints

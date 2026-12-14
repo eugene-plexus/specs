@@ -164,7 +164,7 @@ python scripts/release-line.py close v0.3                # worktrees go; branche
 - **v0.3.0 predates the tooling.** The v0.3.0 tag has no `release.py`, and its
   Release qualification requires the tag before it qualifies. `open`
   therefore commits main's release tooling onto the specs line when the
-  release's own differs: `release.py`, `release-line.py`, `ship.py`,
+  release's own differs: `release.py`, `release-line.py`, `ship.py`, `github_limits.py`,
   `release-qualification.yml` and `container.yml`. The record lists that
   commit. The acceptance scripts that the evidence phase runs stay the line's
   own.

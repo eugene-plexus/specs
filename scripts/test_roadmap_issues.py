@@ -324,6 +324,16 @@ class BodyTests(unittest.TestCase):
 
 
 class RateTests(unittest.TestCase):
+    def test_uncertain_write_is_never_retried(self) -> None:
+        from unittest.mock import patch, Mock
+
+        limited = Mock(returncode=1, stderr="HTTP 429")
+        with patch.object(roadmap_issues.subprocess, "run", return_value=limited) as call, \
+             patch.object(roadmap_issues.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                roadmap_issues.Gh("owner/repo")._run(["issue", "create"], write=True)
+            self.assertEqual(call.call_count, 1)
+
     def test_secondary_limit_backs_off_for_reads(self) -> None:
         from unittest.mock import patch, Mock
 

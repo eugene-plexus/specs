@@ -383,12 +383,18 @@ class Gh:
                     time.sleep(self.pause)
                 return done.stdout
             message = done.stderr.strip()
+            # High-level gh commands may use several requests for one write.
+            # A rate error on a later call cannot prove the first one failed.
+            if write:
+                raise RuntimeError(
+                    f"gh {' '.join(args[:2])} failed: {message}. Check remote state before retrying."
+                )
             delay = rate_delay(message, attempt)
             if delay is not None and attempt < 5:
                 print(f"GitHub rate limit. Waiting {delay:.0f}s.", file=sys.stderr)
                 time.sleep(delay)
                 continue
-            if not write and re.search(r"HTTP 5\d\d", message) and attempt < 5:
+            if re.search(r"HTTP 5\d\d", message) and attempt < 5:
                 time.sleep(30 * (attempt + 1))
                 continue
             raise RuntimeError(f"gh {' '.join(args[:3])} failed: {message}")

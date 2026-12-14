@@ -24,18 +24,34 @@ class CandidateTests(unittest.TestCase):
             "conclusion": "success",
             "head_sha": self.sha,
             "steps": [
-                {"name": n, "conclusion": "success"} for n in ("Install", "Typecheck", "Test")
+                {"name": n, "conclusion": "success"}
+                for n in (
+                    "Set up job",
+                    "Run actions/checkout@v6",
+                    "Run actions/setup-node@v6",
+                    "Install",
+                    "Lint",
+                    "Format check",
+                    "Typecheck",
+                    "Test",
+                )
             ],
         }
 
         self.workflow = {
             "jobs": {
                 "lint-typecheck-build": {
+                    "name": self.job["name"],
                     "runs-on": "ubuntu-latest",
                     "steps": [
                         {"uses": "actions/checkout@v6"},
-                        {"uses": "actions/setup-node@v6", "with": {"node-version": "24"}},
+                        {
+                            "uses": "actions/setup-node@v6",
+                            "with": {"node-version": "24", "cache": "npm"},
+                        },
                         {"name": "Install", "run": "npm ci"},
+                        {"name": "Lint", "run": "npm run lint"},
+                        {"name": "Format check", "run": "npm run format:check"},
                         {"name": "Typecheck", "run": "npm run typecheck"},
                         {"name": "Test", "run": "npm test"},
                     ],
@@ -43,12 +59,46 @@ class CandidateTests(unittest.TestCase):
             }
         }
 
+    def test_workbench_requires_the_reviewed_server_setup(self):
+        from ci_candidates import SUITES, equivalent
+
+        key, name, prefix = SUITES["workbench"]
+        setup = {
+            "name": name.removesuffix(" (ubuntu-latest)"),
+            "runs-on": "${{ matrix.os }}",
+            "strategy": {
+                "fail-fast": "false",
+                "matrix": {"os": ["ubuntu-latest", "windows-latest"]},
+            },
+            "defaults": {"run": {"shell": "bash"}},
+            "steps": list(prefix),
+        }
+
+        def valid():
+            workflow = {"jobs": {key: setup}}
+            return equivalent("workbench", base64.b64encode(json.dumps(workflow).encode()))
+
+        self.assertTrue(valid())
+        setup["steps"].insert(4, {"run": "git switch main"})
+        self.assertFalse(valid())
+
     def test_incompatible_suite_is_run_here(self):
         steps = self.workflow["jobs"]["lint-typecheck-build"]["steps"]
         steps[1]["with"]["node-version"] = "22"
         self.assertFalse(self.matches())
         steps[1]["with"]["node-version"] = "24"
         steps[-1]["run"] = "echo success"
+        self.assertFalse(self.matches())
+
+    def test_preparation_cannot_substitute_code_or_tooling(self):
+        steps = self.workflow["jobs"]["lint-typecheck-build"]["steps"]
+        steps.insert(2, {"run": "git switch main"})
+        self.assertFalse(self.matches())
+        steps.pop(2)
+        steps[1]["uses"] = "actions/setup-node@v5"
+        self.assertFalse(self.matches())
+        steps[1]["uses"] = "actions/setup-node@v6"
+        self.job["steps"][1]["conclusion"] = "skipped"
         self.assertFalse(self.matches())
 
     def matches(self):

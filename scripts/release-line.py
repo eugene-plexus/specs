@@ -52,6 +52,7 @@ TOOLING = (
     "scripts/release.py",
     "scripts/release-line.py",
     "scripts/ship.py",
+    "scripts/github_limits.py",
     ".github/workflows/release-qualification.yml",
     ".github/workflows/container.yml",
 )

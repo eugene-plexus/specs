@@ -12,67 +12,61 @@ import subprocess
 
 import yaml
 
+# Allowlist the reviewed setup through the last reused test. Later steps
+# (packaging, etc.) are independent. Any new preparation runs the fallback.
 SUITES = {
     "ui": (
+        "lint-typecheck-build",
         "Lint, typecheck, test, build",
-        {
-            "Install": "npm ci",
-            "Typecheck": "npm run typecheck",
-            "Test": "npm test",
-        },
+        [
+            {"uses": "actions/checkout@v6"},
+            {"uses": "actions/setup-node@v6", "with": {"node-version": "24", "cache": "npm"}},
+            {"name": "Install", "run": "npm ci"},
+            {"name": "Lint", "run": "npm run lint"},
+            {"name": "Format check", "run": "npm run format:check"},
+            {"name": "Typecheck", "run": "npm run typecheck"},
+            {"name": "Test", "run": "npm test"},
+        ],
     ),
     "workbench": (
+        "server",
         "Server — lint, type-check, test (ubuntu-latest)",
-        {
-            "Install package + dev deps": 'pip install -e ".[dev]"',
-            "Pytest": "pytest -n auto",
-        },
+        [
+            {"uses": "actions/checkout@v6", "with": {"fetch-depth": "0"}},
+            {"uses": "actions/setup-python@v6", "with": {"python-version": "3.12", "cache": "pip"}},
+            {"name": "Install package + dev deps", "run": 'pip install -e ".[dev]"'},
+            {
+                "name": "Verify vendored platform integrity",
+                "run": "python scripts/check-vendored.py",
+            },
+            {"name": "Ruff lint", "run": "ruff check ."},
+            {"name": "Ruff format check", "run": "ruff format --check ."},
+            {"name": "Mypy", "run": "mypy src/"},
+            {"name": "Pytest", "run": "pytest -n auto"},
+        ],
     ),
 }
 
 
 def equivalent(repo, content):
-    """Check the candidate's actual job definition as well as its displayed results."""
     workflow = yaml.load(base64.b64decode(content), Loader=yaml.BaseLoader)
-    if repo == "ui":
-        key, runner, tool, version = "lint-typecheck-build", "ubuntu-latest", "node", "24"
-    else:
-        key, runner, tool, version = "server", "${{ matrix.os }}", "python", "3.12"
+    key, name, prefix = SUITES[repo]
     job = workflow["jobs"][key]
-    if (
-        "defaults" in workflow
-        or job.get("defaults", {}) not in ({}, {"run": {"shell": "bash"}})
-        or job["runs-on"] != runner
-        or "env" in workflow
-        or "env" in job
-        or "container" in job
-        or "continue-on-error" in job
-    ):
+    if {"env", "defaults"} & workflow.keys() or job["steps"][: len(prefix)] != prefix:
         return False
-    if repo == "workbench" and "ubuntu-latest" not in job["strategy"]["matrix"]["os"]:
-        return False
-    steps = job["steps"]
-    expected = list(SUITES[repo][1].items())
-    commands = []
-    ready = False
-    checked_out = False
-    for step in steps:
-        action = step.get("uses", "").partition("@")[0]
-        inputs = step.get("with", {})
-        if action == "actions/checkout":
-            if set(inputs) - {"fetch-depth"} or "if" in step or "continue-on-error" in step:
-                return False
-            checked_out = True
-        elif action == f"actions/setup-{tool}":
-            ready = (
-                inputs.get(f"{tool}-version") == version
-                and not {"if", "continue-on-error"} & step.keys()
-            )
-        elif step.get("name") in SUITES[repo][1]:
-            if not checked_out or not ready or set(step) - {"name", "run", "id"}:
-                return False
-            commands.append((step["name"], step["run"]))
-    return commands == expected
+    settings = {k: v for k, v in job.items() if k != "steps"}
+    expected = {"name": name, "runs-on": "ubuntu-latest"}
+    if repo == "workbench":
+        expected = {
+            "name": name.removesuffix(" (ubuntu-latest)"),
+            "runs-on": "${{ matrix.os }}",
+            "defaults": {"run": {"shell": "bash"}},
+            "strategy": {
+                "fail-fast": "false",
+                "matrix": {"os": ["ubuntu-latest", "windows-latest"]},
+            },
+        }
+    return settings == expected
 
 
 def github(path):
@@ -84,7 +78,8 @@ def covered(repo, sha, api=github):
         return False
     owner = f"eugene-plexus/{repo}"
     base = f"repos/{owner}/actions"
-    name, needed = SUITES[repo]
+    _, name, prefix = SUITES[repo]
+    required = [s["name"] if "name" in s else "Run " + s["uses"] for s in prefix]
     try:
         # Only the newest push counts. A pending, failed or cancelled run
         # cannot borrow an older result.
@@ -104,8 +99,9 @@ def covered(repo, sha, api=github):
         for job in jobs:
             if job["name"] != name or job["head_sha"] != sha or job["conclusion"] != "success":
                 continue
-            passed = {s["name"] for s in job["steps"] if s["conclusion"] == "success"}
-            if needed.keys() <= passed:
+            recorded = job["steps"][1 : len(required) + 1]  # after GitHub's Set up job
+            passed = [s["name"] for s in recorded if s["conclusion"] == "success"]
+            if passed == required:
                 config = api(f"repos/{owner}/contents/.github/workflows/ci.yml?ref={sha}")
                 if not equivalent(repo, config["content"]):
                     return False
@@ -121,6 +117,7 @@ def covered(repo, sha, api=github):
         TypeError,
         AttributeError,
         yaml.YAMLError,
+        RecursionError,
     ) as exc:
         print(f"Could not confirm {repo} CI ({exc}). Running the suite here.")
     return False

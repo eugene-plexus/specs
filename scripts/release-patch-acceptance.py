@@ -84,6 +84,7 @@ MANIFEST_REPOS = (
 TOOLING = (
     "scripts/release.py",
     "scripts/ship.py",
+    "scripts/github_limits.py",
     "scripts/release-line.py",
     ".github/workflows/release-qualification.yml",
     ".github/workflows/container.yml",

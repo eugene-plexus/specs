@@ -102,7 +102,8 @@ changes and pause only the affected access when [GitHub reports a limit](https:/
 Respect `Retry-After` and an exhausted bucket's `X-RateLimit-Reset`, waiting
 until both permit another request. Without a time, back off from one minute,
 doubling to a bounded interval. Ordinary permission errors need diagnosis.
-Check the remote state before retrying a write with an uncertain result.
+High-level issue commands may omit headers. Back off on reported throttling
+for reads. Check remote state before retrying any failed issue write.
 
 `ship.py --wait` pauses optional REST diagnostics on throttling and still
 checks the Edge Git ref. Required checks and publication receipts stay
