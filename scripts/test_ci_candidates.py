@@ -30,8 +30,6 @@ class CandidateTests(unittest.TestCase):
                     "Run actions/checkout@v6",
                     "Run actions/setup-node@v6",
                     "Install",
-                    "Lint",
-                    "Format check",
                     "Typecheck",
                     "Test",
                 )
@@ -50,10 +48,8 @@ class CandidateTests(unittest.TestCase):
                             "with": {"node-version": "24", "cache": "npm"},
                         },
                         {"name": "Install", "run": "npm ci"},
-                        {"name": "Lint", "run": "npm run lint"},
-                        {"name": "Format check", "run": "npm run format:check"},
                         {"name": "Typecheck", "run": "npm run typecheck"},
-                        {"name": "Test", "run": "npm test"},
+                        {"name": "Test", "run": "npm test -- --run"},
                     ],
                 }
             }
@@ -79,7 +75,7 @@ class CandidateTests(unittest.TestCase):
             return equivalent("workbench", base64.b64encode(json.dumps(workflow).encode()))
 
         self.assertTrue(valid())
-        setup["steps"].insert(4, {"run": "git switch main"})
+        setup["steps"].insert(3, {"run": "git switch main"})
         self.assertFalse(valid())
 
     def test_incompatible_suite_is_run_here(self):

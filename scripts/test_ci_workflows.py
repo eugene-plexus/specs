@@ -378,6 +378,18 @@ class WiringTests(unittest.TestCase):
                 select["env"][f"{name.upper()}_REF"], f"${{{{ inputs.{name}_ref }}}}"
             )
 
+    def test_candidate_evidence_matches_the_fallback(self) -> None:
+        from ci_candidates import SUITES
+
+        jobs = workflow("ci.yml")["jobs"]
+        for repo, (_, _, steps) in SUITES.items():
+            fallback = jobs[f"candidate-{repo}"]["steps"]
+            self.assertEqual(steps[0]["uses"], fallback[0]["uses"])
+            checkout = {k: v for k, v in fallback[0]["with"].items() if k not in ("repository", "ref")}
+            self.assertEqual(steps[0].get("with", {}), checkout)
+            self.assertEqual(steps[1], fallback[1])
+            self.assertEqual([s["run"] for s in steps[2:]], [s["run"] for s in fallback[2:]])
+
     def test_harness_diagnostic_is_manual_and_uses_pinned_inputs(self) -> None:
         diagnostic = workflow("windows-harness.yml")
         self.assertEqual(set(diagnostic["on"]), {"workflow_dispatch"})
